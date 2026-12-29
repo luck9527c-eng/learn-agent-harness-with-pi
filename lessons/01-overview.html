@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 01 课：全景鸟瞰与 Pi 四层架构 — Pi Harness 架构精读</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <div class="sidebar-scrim"></div>
+  <div class="app-layout">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <a class="brand-link" href="../index.html">
+          <div class="brand-mark">π</div>
+          <div class="brand-text">
+            <strong>Pi Harness 架构精读</strong>
+            <span>基于 Pi 源码仓库提炼</span>
+          </div>
+        </a>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group-label">导航</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="../index.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">00</span>
+              <span class="nav-title">课程总览与路线图</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">经典四层主线</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="01-overview.html" class="active">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">01</span>
+              <span class="nav-title">全景鸟瞰与四层架构</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="02-pi-ai.html">
+              <span class="nav-dot dot-ai"></span>
+              <span class="nav-num">02</span>
+              <span class="nav-title">pi-ai 统一流式协议</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="03-agent-core.html">
+              <span class="nav-dot dot-agent"></span>
+              <span class="nav-num">03</span>
+              <span class="nav-title">agent-core 双层循环</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="04-tools.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">04</span>
+              <span class="nav-title">极简工具集与工程防线</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="05-session-context.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">05</span>
+              <span class="nav-title">树状会话与上下文工程</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="06-extensions-skills.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">06</span>
+              <span class="nav-title">扩展、Skills 与信任边界</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-tui"></span>
+              <span class="nav-num">07</span>
+              <span class="nav-title">多运行形态与 pi-tui 渲染</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">仓库演进地图</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-evo"></span>
+              <span class="nav-num">08</span>
+              <span class="nav-title">现代 Pi 演进与 12 包全景</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="page-toc">
+          <div class="nav-group-label">本课小节</div>
+          <ul class="page-toc-list">
+            <li><a href="#sec-what-is-harness">1. 什么是 Agent Harness</a></li>
+            <li><a href="#sec-four-layers">2. Pi 四层架构与依赖图</a></li>
+            <li><a href="#sec-sequence">3. 一条消息的 8 步旅程</a></li>
+            <li><a href="#sec-philosophy">4. 反直觉的极简设计哲学</a></li>
+            <li><a href="#sec-invariants">5. 贯穿全书的三条架构不变量</a></li>
+            <li><a href="#sec-sources">6. 源码指针与小结</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>第 01 / 08 课</span>
+        <span>离线互动手册</span>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" data-menu-toggle aria-label="打开菜单">☰</button>
+          <div class="breadcrumb">
+            <a href="../index.html">课程总览</a>
+            <span>/</span>
+            <strong>第 01 课 · 全景鸟瞰与四层架构</strong>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="theme-btn" data-theme-toggle>
+            <span data-theme-icon>☾</span>
+            <span data-theme-label>暗色模式</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Hero -->
+        <section class="lesson-hero">
+          <div class="lesson-eyebrow">
+            <span class="badge badge-neutral">第 01 课</span>
+            <span class="badge badge-ai">pi-ai</span>
+            <span class="badge badge-agent">pi-agent-core</span>
+            <span class="badge badge-coding">pi-coding-agent</span>
+            <span class="badge badge-tui">pi-tui</span>
+          </div>
+          <h1>全景鸟瞰：什么是 Agent Harness，以及 Pi 的极简四层架构</h1>
+          <p class="lesson-lead">
+            大语言模型本身只是一个<strong>无状态的单轮文本与工具调用生成器</strong>。把它真正变成能读代码、跑命令、改文件、遇到上下文满载还能自我压缩续跑的软件系统，靠的是包裹在模型之外的那套确定性工程外壳——<strong>Agent Harness</strong>。这一课我们不钻进细节泥潭，先立起 Pi 的全局地图、依赖骨架与设计哲学。
+          </p>
+
+          <div class="hero-meta-grid">
+            <div class="hero-meta-card">
+              <div class="meta-label">核心收获</div>
+              <div class="meta-value">看清 Harness 5 大职责，理解 Pi“三台独立引擎 + 一层应用装配”的真实依赖</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">本课图表</div>
+              <div class="meta-value">交互式四层架构图 · 8 步端到端时序推演 · 内核/外延边界图</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">阅读方式</div>
+              <div class="meta-value">所有图表可点击全屏放大；图 1 可点选模块，图 2 支持单步播放</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 1: What is an Agent Harness?
+             ================================================================ -->
+        <section class="section" id="sec-what-is-harness">
+          <h2><span class="section-num">01</span> Model ≠ Agent：Agent Harness 究竟管哪五件事？</h2>
+          <p>
+            初学者很容易把“调一次 LLM API”和“构建一个 Agent”混为一谈。实际上，单次模型调用是<strong>无记忆、无手脚、概率性、有窗口上限</strong>的：你喂给它一组 <code>messages</code>，它还给你一段文本或几个 <code>toolCall</code> JSON，故事就结束了。
+          </p>
+          <p>
+            所谓 <strong>Agent Harness（智能体运行壳 / 驾驭框架）</strong>，就是围绕概率模型构建的一套<strong>确定性控制平面</strong>。它不生产智能，它负责把模型的单次推理能力组织成持续、可控、可恢复的工程闭环。拆到底层，任何成熟的 Coding Agent Harness 都逃不开这 5 件事：
+          </p>
+
+          <div class="card-grid-2">
+            <div class="info-card">
+              <h4><span class="badge badge-ai">1</span> 协议适配与流式归一化</h4>
+              <p>屏蔽不同模型厂商在 HTTP/SSE/WebSocket、思维链（Thinking）、Tool Call 流式碎片和错误格式上的差异，向上提供稳定统一的事件流契约。</p>
+            </div>
+            <div class="info-card">
+              <h4><span class="badge badge-agent">2</span> 多轮循环与实时干预</h4>
+              <p>驱动“推理 → 调工具 → 写回结果 → 再推理”的闭环；处理运行中途的用户打断（Steering）、末尾排队（Follow-up）、取消（Abort）与异常终止。</p>
+            </div>
+            <div class="info-card">
+              <h4><span class="badge badge-coding">3</span> 受控的行动原语（工具）</h4>
+              <p>把模型输出的 JSON 变成真实的文件读写和 Shell 命令执行，同时兜住参数校验、并发写冲突、大输出截断防爆窗等工程脏活。</p>
+            </div>
+            <div class="info-card">
+              <h4><span class="badge badge-coding">4</span> 会话记忆与上下文预算</h4>
+              <p>持久化对话历史，管理分支回溯；动态拼装 System Prompt、项目规则与按需技能；在接近 Token 上限时无损压缩旧历史。</p>
+            </div>
+          </div>
+
+          <div class="info-card" style="margin-top: 14px;">
+            <h4><span class="badge badge-tui">5</span> 宿主交互与扩展接口</h4>
+            <p>把内核状态实时投影到终端 UI、命令行管道、进程间 RPC 或代码 SDK；同时留出清晰的生命周期钩子，让业务团队按需长出自定义工具、权限审批和工作流，而不用魔改内核。</p>
+          </div>
+
+          <div class="callout callout-why">
+            <div class="callout-title">设计哲学：为什么叫“Harness（马具）”而不是“Wrapper（包装器）”？</div>
+            <p>
+              Wrapper 只是把底层 API 换个函数名包起来；而 Harness 像骑手给烈马套上的缰绳、马鞍与护具——它处理的是<strong>控制权交接、状态不变量、失败熔断与资源边界</strong>。同样的模型换一套 Harness，表现可以天差地别，决定上限的正是这 5 块工程地基。
+            </p>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 2: Four-Layer Architecture & True Dependency DAG
+             ================================================================ -->
+        <section class="section" id="sec-four-layers">
+          <h2><span class="section-num">02</span> Pi 的四层解耦架构与真实依赖图</h2>
+          <p>
+            很多人看开源 Agent 时，会凭直觉以为架构是“终端 UI 调应用层、应用层调循环层、循环层调工具和模型”的垂直叠罗汉。但在核对 Pi 源码各包的真实 <code>package.json</code> 依赖后，你会发现一个非常优雅、反直觉的事实：
+          </p>
+          <p>
+            <strong><code>pi-tui</code> 是一个零内部依赖的独立叶节点库</strong>。Pi 并不是从下到上层层套壳，而是打造了<strong>三台彼此正交的独立引擎</strong>（<code>pi-ai</code> 管模型协议、<code>pi-agent-core</code> 管循环状态机、<code>pi-tui</code> 管终端渲染），最后由 <strong><code>pi-coding-agent</code> 作为应用装配层</strong>把三者粘合起来。
+          </p>
+
+          <!-- INTERACTIVE DIAGRAM 1: Four-Layer Architecture -->
+          <div class="diagram-card" id="arch-diagram">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">ARCHITECTURE · 交互式</span>
+                <h3 class="diagram-title">图 1：Pi 经典四层架构与真实依赖有向无环图（点击任意模块查看边界）</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 515" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pi 四层架构与依赖有向无环图">
+                <defs>
+                  <marker id="arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" />
+                  </marker>
+                  <marker id="arr-coding" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-coding)" />
+                  </marker>
+                  <marker id="arr-agent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-agent)" />
+                  </marker>
+                  <marker id="arr-tui" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-tui)" />
+                  </marker>
+                </defs>
+
+                <!-- Outer background -->
+                <rect x="8" y="8" width="864" height="499" rx="14" fill="var(--bg-subtle)" stroke="var(--border)" stroke-width="1" />
+
+                <!-- Legend top bar -->
+                <text x="28" y="34" font-size="11.5" font-weight="700" fill="var(--text-muted)">依赖方向说明：箭头 A ──▶ B 表示 “A 依赖 / 调用 B”（严格无环，下层绝不反向 import 上层）</text>
+
+                <!-- ========== LAYER 3: pi-coding-agent (Assembly Layer) ========== -->
+                <g class="svg-clickable" data-inspect-id="coding-agent">
+                  <rect class="node-box" x="26" y="48" width="828" height="176" rx="12" fill="var(--layer-coding-soft)" stroke="var(--layer-coding-border)" stroke-width="1.8" />
+                  <text x="44" y="72" font-size="12" font-weight="800" fill="var(--layer-coding)" font-family="var(--font-mono)">LAYER 3 · @earendil-works/pi-coding-agent（应用装配层）</text>
+                  <text x="728" y="72" font-size="11" fill="var(--layer-coding)">点击查看边界红线 ↗</text>
+
+                  <!-- Top Strip: 5 Run Modes -->
+                  <rect x="44" y="84" width="792" height="40" rx="8" fill="var(--bg-surface)" stroke="var(--layer-coding-border)" stroke-width="1.2" />
+                  <text x="60" y="109" font-size="12" font-weight="700" fill="var(--text-primary)">5 种薄接入形态</text>
+                  <rect x="176" y="92" width="132" height="24" rx="5" fill="var(--layer-tui-soft)" stroke="var(--layer-tui-border)" />
+                  <text x="242" y="108" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--layer-tui)">InteractiveMode</text>
+                  <rect x="318" y="92" width="98" height="24" rx="5" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+                  <text x="367" y="108" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">Print Mode</text>
+                  <rect x="426" y="92" width="98" height="24" rx="5" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+                  <text x="475" y="108" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">JSON Stream</text>
+                  <rect x="534" y="92" width="124" height="24" rx="5" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+                  <text x="596" y="108" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">RPC (stdin/stdout)</text>
+                  <rect x="668" y="92" width="152" height="24" rx="5" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+                  <text x="744" y="108" text-anchor="middle" font-size="11.5" fill="var(--text-secondary)">TypeScript SDK</text>
+
+                  <!-- Core Assembly Submodules -->
+                  <g class="svg-clickable" data-inspect-id="agent-session">
+                    <rect class="node-box" x="44" y="136" width="218" height="72" rx="8" fill="var(--bg-surface)" stroke="var(--layer-coding)" stroke-width="1.6" />
+                    <text x="58" y="158" font-size="13" font-weight="700" fill="var(--text-primary)">AgentSession（总控中枢）</text>
+                    <text x="58" y="176" font-size="11.2" fill="var(--text-secondary)">协调 Agent 生命周期、事件广播</text>
+                    <text x="58" y="194" font-size="11.2" fill="var(--text-muted)">自动持久化 · 溢出自愈 · 模型切换</text>
+                  </g>
+
+                  <rect x="276" y="136" width="176" height="72" rx="8" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-width="1.2" />
+                  <text x="290" y="158" font-size="12.5" font-weight="700" fill="var(--text-primary)">会话树与上下文</text>
+                  <text x="290" y="176" font-size="11.2" fill="var(--text-secondary)">SessionManager (JSONL)</text>
+                  <text x="290" y="194" font-size="11.2" fill="var(--text-muted)">Compaction · SystemPrompt</text>
+
+                  <rect x="466" y="136" width="176" height="72" rx="8" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-width="1.2" />
+                  <text x="480" y="158" font-size="12.5" font-weight="700" fill="var(--text-primary)">极简核心工具集</text>
+                  <text x="480" y="176" font-size="11.2" fill="var(--text-secondary)">read · bash · edit · write</text>
+                  <text x="480" y="194" font-size="11.2" fill="var(--text-muted)">文件互斥锁 · 截断 · Operations</text>
+
+                  <rect x="656" y="136" width="180" height="72" rx="8" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-width="1.2" />
+                  <text x="670" y="158" font-size="12.5" font-weight="700" fill="var(--text-primary)">扩展与资源系统</text>
+                  <text x="670" y="176" font-size="11.2" fill="var(--text-secondary)">Extensions · Skills · Prompts</text>
+                  <text x="670" y="194" font-size="11.2" fill="var(--text-muted)">Project Trust 信任门控</text>
+                </g>
+
+                <!-- Dependency Arrows from L3 down to L2 and L4 -->
+                <!-- L3 -> L2 -->
+                <line x1="210" y1="224" x2="210" y2="262" stroke="var(--layer-coding)" stroke-width="2" marker-end="url(#arr-coding)" />
+                <rect x="218" y="232" width="186" height="20" rx="4" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="311" y="246" text-anchor="middle" font-size="10.8" fill="var(--text-secondary)">注入工具 / 钩子 / convertToLlm</text>
+
+                <!-- L3 (InteractiveMode) -> L4 (pi-tui) -->
+                <line x1="705" y1="224" x2="705" y2="262" stroke="var(--layer-tui)" stroke-width="2" marker-end="url(#arr-tui)" />
+                <rect x="526" y="232" width="170" height="20" rx="4" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="611" y="246" text-anchor="middle" font-size="10.8" fill="var(--layer-tui)">仅 InteractiveMode 消费渲染</text>
+
+                <!-- ========== LAYER 2: pi-agent-core ========== -->
+                <g class="svg-clickable" data-inspect-id="agent-core">
+                  <rect class="node-box" x="26" y="268" width="486" height="106" rx="12" fill="var(--layer-agent-soft)" stroke="var(--layer-agent-border)" stroke-width="1.8" />
+                  <text x="44" y="292" font-size="12" font-weight="800" fill="var(--layer-agent)" font-family="var(--font-mono)">LAYER 2 · @earendil-works/pi-agent-core（循环引擎层）</text>
+
+                  <rect x="44" y="304" width="144" height="56" rx="8" fill="var(--bg-surface)" stroke="var(--layer-agent-border)" />
+                  <text x="56" y="325" font-size="12.5" font-weight="700" fill="var(--text-primary)">runLoop 双循环</text>
+                  <text x="56" y="344" font-size="11" fill="var(--text-muted)">工具循环 + 外层队列</text>
+
+                  <rect x="198" y="304" width="146" height="56" rx="8" fill="var(--bg-surface)" stroke="var(--layer-agent-border)" />
+                  <text x="210" y="325" font-size="12.5" font-weight="700" fill="var(--text-primary)">双干预队列</text>
+                  <text x="210" y="344" font-size="11" fill="var(--text-muted)">Steering / Follow-up</text>
+
+                  <rect x="354" y="304" width="142" height="56" rx="8" fill="var(--bg-surface)" stroke="var(--layer-agent-border)" />
+                  <text x="366" y="325" font-size="12.5" font-weight="700" fill="var(--text-primary)">Agent &amp; 事件流</text>
+                  <text x="366" y="344" font-size="11" fill="var(--text-muted)">并发调度 · 截断保护</text>
+                </g>
+
+                <!-- ========== LAYER 4: pi-tui (Parallel Leaf!) ========== -->
+                <g class="svg-clickable" data-inspect-id="pi-tui">
+                  <rect class="node-box" x="540" y="268" width="314" height="106" rx="12" fill="var(--layer-tui-soft)" stroke="var(--layer-tui-border)" stroke-width="1.8" />
+                  <text x="558" y="292" font-size="12" font-weight="800" fill="var(--layer-tui)" font-family="var(--font-mono)">LAYER 4 · @earendil-works/pi-tui</text>
+
+                  <rect x="558" y="304" width="278" height="56" rx="8" fill="var(--bg-surface)" stroke="var(--layer-tui-border)" />
+                  <text x="572" y="325" font-size="12.5" font-weight="700" fill="var(--text-primary)">零内部依赖的终端差分渲染引擎</text>
+                  <text x="572" y="344" font-size="11" fill="var(--text-muted)">Component.render(w) · 行级 Diff · Alt-Screen</text>
+                </g>
+
+                <!-- Dashed badge showing ZERO coupling between agent-core and tui -->
+                <line x1="512" y1="322" x2="540" y2="322" stroke="var(--border-strong)" stroke-width="1.5" stroke-dasharray="3 3" />
+                <circle cx="526" cy="322" r="9" fill="var(--bg-surface)" stroke="var(--border-strong)" />
+                <text x="526" y="326" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-muted)">×</text>
+
+                <!-- Dependency Arrow L2 -> L1 -->
+                <line x1="210" y1="374" x2="210" y2="404" stroke="var(--layer-agent)" stroke-width="2" marker-end="url(#arr-agent)" />
+                <rect x="218" y="378" width="214" height="20" rx="4" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="325" y="392" text-anchor="middle" font-size="10.8" fill="var(--text-secondary)">调用 StreamFn · 消费 EventStream</text>
+
+                <!-- ========== LAYER 1: pi-ai ========== -->
+                <g class="svg-clickable" data-inspect-id="pi-ai">
+                  <rect class="node-box" x="26" y="410" width="486" height="82" rx="12" fill="var(--layer-ai-soft)" stroke="var(--layer-ai-border)" stroke-width="1.8" />
+                  <text x="44" y="434" font-size="12" font-weight="800" fill="var(--layer-ai)" font-family="var(--font-mono)">LAYER 1 · @earendil-works/pi-ai（统一模型协议层）</text>
+                  <text x="44" y="456" font-size="12" fill="var(--text-primary)">OpenAI · Anthropic · Google · Bedrock · Mistral · OpenRouter 等多协议归一化</text>
+                  <text x="44" y="476" font-size="11.2" fill="var(--text-muted)">统一 AssistantMessageEventStream · 错误即数据 · 增量 SystemMessage · 流式 JSON 容错</text>
+                </g>
+
+                <!-- Bottom Right: Shared Micro-foundations -->
+                <rect x="540" y="410" width="314" height="82" rx="12" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-dasharray="5 4" stroke-width="1.3" />
+                <text x="558" y="434" font-size="11.5" font-weight="700" fill="var(--text-muted)" font-family="var(--font-mono)">共享轻量底座（第 08 课展开）</text>
+                <text x="558" y="456" font-size="12" font-weight="600" fill="var(--text-primary)">pi-schema · pi-telemetry</text>
+                <text x="558" y="476" font-size="11.2" fill="var(--text-muted)">无 eval JSON Schema 校验 + 厂商无关遥测契约</text>
+              </svg>
+            </div>
+
+            <!-- Live Node Inspector Panel -->
+            <div class="inspector-panel" data-inspector-panel></div>
+          </div>
+
+          <h3>四层装配的极简示意代码</h3>
+          <p>
+            下面这段 25 行的示意代码浓缩了 Pi 整个分层解耦的精髓：下层引擎只接收抽象依赖（<code>streamFn</code>、<code>tools</code>、<code>convertToLlm</code>），上层通过<strong>事件订阅</strong>挂载持久化与渲染，彼此零侵入。
+          </p>
+
+          <div class="code-card">
+            <div class="code-header">
+              <div class="code-header-left">
+                <span>four-layer-wiring.pseudo.ts</span>
+                <span class="code-kind-pill">原理示意代码</span>
+              </div>
+              <button type="button" class="copy-btn" data-copy-code>复制</button>
+            </div>
+            <pre><code><span class="tok-cm">// 1. Layer 1 (pi-ai)：统一的多厂商流式函数，绝不向外抛业务异常</span>
+<span class="tok-kw">const</span> streamFn = piAi.<span class="tok-fn">streamSimple</span>;
+
+<span class="tok-cm">// 2. Layer 2 (pi-agent-core)：纯粹的循环与状态机，不认识磁盘、JSONL 或终端</span>
+<span class="tok-kw">const</span> agent = <span class="tok-kw">new</span> <span class="tok-ty">Agent</span>({
+  streamFn,
+  tools: [readTool, bashTool, editTool, writeTool], <span class="tok-cm">// 由 Layer 3 注入</span>
+  convertToLlm: filterAndNormalizeMessages,         <span class="tok-cm">// 过滤掉 UI 专用自定义消息</span>
+  beforeToolCall: extensionRunner.runToolCallHooks, <span class="tok-cm">// 扩展拦截点</span>
+  prepareNextTurn: maybeAutoCompactContext,         <span class="tok-cm">// 轮次间隙触发上下文压缩</span>
+});
+
+<span class="tok-cm">// 3. Layer 3 (pi-coding-agent)：Headless 总控壳，订阅事件并持久化到 JSONL 树</span>
+<span class="tok-kw">const</span> session = <span class="tok-kw">new</span> <span class="tok-ty">AgentSession</span>({ agent, sessionManager, extensionRunner });
+
+<span class="tok-cm">// 4. Layer 4 (pi-tui)：仅交互模式订阅会话事件并做行级差分渲染</span>
+<span class="tok-cm">//    换掉这一行，同一套 session 立刻变成 Print / JSON / RPC / SDK 模式</span>
+session.<span class="tok-fn">subscribe</span>((event) =&gt; interactiveTui.<span class="tok-fn">handleSessionEvent</span>(event));
+<span class="tok-kw">await</span> session.<span class="tok-fn">prompt</span>(<span class="tok-str">"检查 package.json 里的版本号"</span>);</code></pre>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 3: End-to-End 8-Step Sequence Diagram (Interactive)
+             ================================================================ -->
+        <section class="section" id="sec-sequence">
+          <h2><span class="section-num">03</span> 一条消息的端到端旅程：8 步交互时序推演</h2>
+          <p>
+            在后面几课拆解每层细节之前，先把整条链路在脑中跑通一遍。假设你在终端输入 <em>“帮我查一下 package.json 的版本号”</em> 并按下回车——模型需要先调用 <code>read</code> 工具读文件，再基于文件内容组织答复。
+          </p>
+          <p>
+            点击下方的<strong>步骤编号 / 下一步 / 自动播放</strong>，观察控制权与数据如何在四个架构层之间精确流转：
+          </p>
+
+          <!-- INTERACTIVE DIAGRAM 2: 8-Step Sequence Walkthrough -->
+          <div class="diagram-card" id="e2e-stepper">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">SEQUENCE · 单步推演</span>
+                <h3 class="diagram-title">图 2：一次“用户输入 → 工具调用 → 最终回复”的 8 步时序闭环</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 510" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pi 端到端 8 步时序图">
+                <defs>
+                  <marker id="seq-tui" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-tui)" />
+                  </marker>
+                  <marker id="seq-coding" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-coding)" />
+                  </marker>
+                  <marker id="seq-agent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-agent)" />
+                  </marker>
+                  <marker id="seq-ai" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-ai)" />
+                  </marker>
+                </defs>
+
+                <!-- Background -->
+                <rect x="6" y="6" width="868" height="498" rx="12" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Participants Header Row -->
+                <!-- P1: x=96 -->
+                <g data-participant="tui">
+                  <rect x="24" y="20" width="144" height="44" rx="8" fill="var(--layer-tui-soft)" stroke="var(--layer-tui)" stroke-width="1.6" />
+                  <text x="96" y="40" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text-primary)">User / pi-tui</text>
+                  <text x="96" y="55" text-anchor="middle" font-size="10.5" fill="var(--layer-tui)">Layer 4 交互与渲染</text>
+                </g>
+                <!-- P2: x=268 -->
+                <g data-participant="session">
+                  <rect x="196" y="20" width="144" height="44" rx="8" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.6" />
+                  <text x="268" y="40" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text-primary)">AgentSession</text>
+                  <text x="268" y="55" text-anchor="middle" font-size="10.5" fill="var(--layer-coding)">Layer 3 会话/JSONL</text>
+                </g>
+                <!-- P3: x=440 -->
+                <g data-participant="agent">
+                  <rect x="368" y="20" width="144" height="44" rx="8" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="1.6" />
+                  <text x="440" y="40" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text-primary)">Agent / runLoop</text>
+                  <text x="440" y="55" text-anchor="middle" font-size="10.5" fill="var(--layer-agent)">Layer 2 双循环引擎</text>
+                </g>
+                <!-- P4: x=612 -->
+                <g data-participant="ai">
+                  <rect x="540" y="20" width="144" height="44" rx="8" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="1.6" />
+                  <text x="612" y="40" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text-primary)">pi-ai / LLM</text>
+                  <text x="612" y="55" text-anchor="middle" font-size="10.5" fill="var(--layer-ai)">Layer 1 流式协议</text>
+                </g>
+                <!-- P5: x=784 -->
+                <g data-participant="tool">
+                  <rect x="712" y="20" width="144" height="44" rx="8" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.6" />
+                  <text x="784" y="40" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text-primary)">Tool (read)</text>
+                  <text x="784" y="55" text-anchor="middle" font-size="10.5" fill="var(--layer-coding)">Layer 3 工具原语</text>
+                </g>
+
+                <!-- Vertical Lifelines -->
+                <line x1="96" y1="64" x2="96" y2="492" stroke="var(--border-strong)" stroke-dasharray="4 4" stroke-width="1.3" />
+                <line x1="268" y1="64" x2="268" y2="492" stroke="var(--border-strong)" stroke-dasharray="4 4" stroke-width="1.3" />
+                <line x1="440" y1="64" x2="440" y2="492" stroke="var(--border-strong)" stroke-dasharray="4 4" stroke-width="1.3" />
+                <line x1="612" y1="64" x2="612" y2="492" stroke="var(--border-strong)" stroke-dasharray="4 4" stroke-width="1.3" />
+                <line x1="784" y1="64" x2="784" y2="492" stroke="var(--border-strong)" stroke-dasharray="4 4" stroke-width="1.3" />
+
+                <!-- Loop Box Indicator (Turn 1 + Turn 2 inside Inner Loop) -->
+                <rect x="352" y="168" width="504" height="274" rx="8" fill="none" stroke="var(--layer-agent-border)" stroke-dasharray="6 4" stroke-width="1.2" />
+                <rect x="358" y="172" width="166" height="18" rx="4" fill="var(--layer-agent-soft)" />
+                <text x="366" y="185" font-size="10.5" font-weight="700" fill="var(--layer-agent)" font-family="var(--font-mono)">Inner Loop (Tools/Steer)</text>
+
+                <!-- STEP 1: y=96 -->
+                <g data-step-group="1">
+                  <circle cx="38" cy="96" r="11" fill="var(--layer-tui)" />
+                  <text x="38" y="100" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">1</text>
+                  <line data-flow-line x1="96" y1="96" x2="262" y2="96" stroke="var(--layer-tui)" stroke-width="2.2" marker-end="url(#seq-tui)" />
+                  <rect x="112" y="76" width="142" height="17" rx="4" fill="var(--bg-surface)" />
+                  <text x="183" y="88" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-primary)">session.prompt(text)</text>
+                </g>
+
+                <!-- STEP 2: y=140 -->
+                <g data-step-group="2">
+                  <circle cx="38" cy="140" r="11" fill="var(--layer-coding)" />
+                  <text x="38" y="144" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">2</text>
+                  <rect x="208" y="118" width="120" height="22" rx="5" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.2" />
+                  <text x="268" y="133" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--layer-coding)">写 JSONL + 拼 Prompt</text>
+                  <line data-flow-line x1="268" y1="148" x2="434" y2="148" stroke="var(--layer-coding)" stroke-width="2.2" marker-end="url(#seq-coding)" />
+                  <rect x="292" y="128" width="122" height="17" rx="4" fill="var(--bg-surface)" />
+                  <text x="353" y="140" text-anchor="middle" font-size="11" font-weight="600" fill="var(--text-primary)">agent.prompt(msg)</text>
+                </g>
+
+                <!-- STEP 3: y=214 -->
+                <g data-step-group="3">
+                  <circle cx="38" cy="214" r="11" fill="var(--layer-agent)" />
+                  <text x="38" y="218" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">3</text>
+                  <rect x="372" y="198" width="136" height="32" rx="6" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="1.3" />
+                  <text x="440" y="212" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--text-primary)">transformContext</text>
+                  <text x="440" y="225" text-anchor="middle" font-size="10.2" fill="var(--layer-agent)">→ convertToLlm()</text>
+                  <line data-flow-line x1="508" y1="214" x2="606" y2="214" stroke="var(--layer-agent)" stroke-width="2.2" marker-end="url(#seq-agent)" />
+                  <text x="557" y="206" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">streamFn()</text>
+                </g>
+
+                <!-- STEP 4: y=262 -->
+                <g data-step-group="4">
+                  <circle cx="38" cy="262" r="11" fill="var(--layer-ai)" />
+                  <text x="38" y="266" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">4</text>
+                  <line data-flow-line x1="612" y1="262" x2="446" y2="262" stroke="var(--layer-ai)" stroke-width="2.2" marker-end="url(#seq-ai)" />
+                  <rect x="466" y="242" width="128" height="17" rx="4" fill="var(--bg-surface)" />
+                  <text x="530" y="254" text-anchor="middle" font-size="10.8" font-weight="600" fill="var(--layer-ai)">EventStream delta</text>
+                  <!-- Event fan-out back to TUI -->
+                  <line data-flow-line x1="440" y1="262" x2="102" y2="262" stroke="var(--layer-tui)" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#seq-tui)" />
+                  <rect x="138" y="242" width="212" height="17" rx="4" fill="var(--bg-surface)" />
+                  <text x="244" y="254" text-anchor="middle" font-size="10.5" fill="var(--layer-tui)">message_update 事件 → 终端差分刷新</text>
+                </g>
+
+                <!-- STEP 5: y=306 -->
+                <g data-step-group="5">
+                  <circle cx="38" cy="306" r="11" fill="var(--layer-ai)" />
+                  <text x="38" y="310" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">5</text>
+                  <line data-flow-line x1="612" y1="306" x2="446" y2="306" stroke="var(--layer-ai)" stroke-width="2.2" marker-end="url(#seq-ai)" />
+                  <rect x="456" y="286" width="148" height="17" rx="4" fill="var(--bg-surface)" />
+                  <text x="530" y="298" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--text-primary)">toolCall: read(pkg.json)</text>
+                  <line data-flow-line x1="440" y1="306" x2="274" y2="306" stroke="var(--layer-coding)" stroke-width="1.8" marker-end="url(#seq-coding)" />
+                  <rect x="288" y="286" width="134" height="17" rx="4" fill="var(--bg-surface)" />
+                  <text x="355" y="298" text-anchor="middle" font-size="10.5" fill="var(--layer-coding)">message_end 落盘</text>
+                </g>
+
+                <!-- STEP 6: y=352 -->
+                <g data-step-group="6">
+                  <circle cx="38" cy="352" r="11" fill="var(--layer-coding)" />
+                  <text x="38" y="356" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">6</text>
+                  <line data-flow-line x1="440" y1="344" x2="778" y2="344" stroke="var(--layer-agent)" stroke-width="2.2" marker-end="url(#seq-agent)" />
+                  <rect x="520" y="325" width="212" height="16" rx="4" fill="var(--bg-surface)" />
+                  <text x="626" y="337" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">校验参数 + beforeToolCall → execute()</text>
+                  <line data-flow-line x1="784" y1="364" x2="446" y2="364" stroke="var(--layer-coding)" stroke-width="2.2" marker-end="url(#seq-coding)" />
+                  <rect x="534" y="368" width="184" height="16" rx="4" fill="var(--bg-surface)" />
+                  <text x="626" y="380" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--layer-coding)">truncateHead → ToolResult 写回</text>
+                </g>
+
+                <!-- STEP 7: y=416 -->
+                <g data-step-group="7">
+                  <circle cx="38" cy="416" r="11" fill="var(--layer-ai)" />
+                  <text x="38" y="420" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">7</text>
+                  <line data-flow-line x1="440" y1="408" x2="606" y2="408" stroke="var(--layer-agent)" stroke-width="2.2" marker-end="url(#seq-agent)" />
+                  <rect x="464" y="390" width="130" height="16" rx="4" fill="var(--bg-surface)" />
+                  <text x="529" y="402" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-primary)">Turn 2: 带 ToolResult</text>
+                  <line data-flow-line x1="612" y1="428" x2="446" y2="428" stroke="var(--layer-ai)" stroke-width="2.2" marker-end="url(#seq-ai)" />
+                  <rect x="458" y="431" width="144" height="16" rx="4" fill="var(--bg-surface)" />
+                  <text x="530" y="443" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--layer-ai)">最终答案 (stopReason: stop)</text>
+                </g>
+
+                <!-- STEP 8: y=474 -->
+                <g data-step-group="8">
+                  <circle cx="38" cy="474" r="11" fill="var(--layer-agent)" />
+                  <text x="38" y="478" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">8</text>
+                  <line data-flow-line x1="440" y1="474" x2="102" y2="474" stroke="var(--layer-agent)" stroke-width="2.2" marker-end="url(#seq-agent)" />
+                  <rect x="148" y="454" width="234" height="17" rx="4" fill="var(--bg-surface)" />
+                  <text x="265" y="466" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--layer-agent)">Follow-up 队列空 → turn_end / agent_end</text>
+                </g>
+              </svg>
+            </div>
+
+            <!-- Interactive Step Controls -->
+            <div class="stepper-controls">
+              <div class="stepper-pills" data-step-pills></div>
+              <div class="stepper-buttons">
+                <button type="button" class="diagram-btn" data-step-prev>← 上一步</button>
+                <button type="button" class="diagram-btn primary" data-step-next>下一步 →</button>
+                <button type="button" class="diagram-btn" data-step-play>自动播放</button>
+                <button type="button" class="diagram-btn" data-step-reset>重置</button>
+              </div>
+            </div>
+
+            <!-- Live Narrative Output -->
+            <div class="stepper-narrative">
+              <div class="stepper-step-head">
+                <span class="badge badge-tui" data-step-badge>Step 1</span>
+                <h4 class="stepper-step-title" data-step-title></h4>
+              </div>
+              <p class="stepper-step-desc" data-step-desc></p>
+              <div class="stepper-state-box" data-step-state></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 4: Counter-Intuitive Design Philosophy
+             ================================================================ -->
+        <section class="section" id="sec-philosophy">
+          <h2><span class="section-num">04</span> 反直觉的极简哲学：为什么 Pi “刻意不做”很多事？</h2>
+          <p>
+            研究 Pi 最有启发的部分，往往不是它<strong>做了什么</strong>，而是它<strong>坚决不做什么</strong>。在 <code>README.md</code> 和架构文档中，Pi 反复强调一条核心信条：<strong>保持内核极简、正交、可组合，把工作流偏好与强安全隔离推到合适的边界之外</strong>。
+          </p>
+
+          <!-- DIAGRAM 3: Core vs Extension vs OS Boundary -->
+          <div class="diagram-card">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">BOUNDARY · 设计哲学</span>
+                <h3 class="diagram-title">图 3：Pi 的三圈边界划分 — 什么留在内核，什么外推给扩展与容器？</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pi 三圈能力与安全边界图">
+                <rect x="8" y="8" width="864" height="314" rx="14" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Column 1: Minimal Stable Core -->
+                <rect x="26" y="28" width="262" height="274" rx="12" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="1.8" />
+                <text x="44" y="54" font-size="13.5" font-weight="800" fill="var(--layer-agent)">① 极简稳定内核（Core）</text>
+                <text x="44" y="73" font-size="11.5" fill="var(--text-muted)">高确定性 · 最小完备原语</text>
+                <line x1="44" y1="84" x2="270" y2="84" stroke="var(--layer-agent-border)" />
+
+                <rect x="42" y="96" width="230" height="40" rx="7" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="54" y="113" font-size="12" font-weight="700" fill="var(--text-primary)">4 个默认工具原语</text>
+                <text x="54" y="129" font-size="11" fill="var(--text-secondary)">read · bash · edit · write</text>
+
+                <rect x="42" y="144" width="230" height="40" rx="7" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="54" y="161" font-size="12" font-weight="700" fill="var(--text-primary)">双循环 + 双队列事件流</text>
+                <text x="54" y="177" font-size="11" fill="var(--text-secondary)">Steering / Follow-up / 并发调度</text>
+
+                <rect x="42" y="192" width="230" height="40" rx="7" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="54" y="209" font-size="12" font-weight="700" fill="var(--text-primary)">追加式 JSONL 树会话</text>
+                <text x="54" y="225" font-size="11" fill="var(--text-secondary)">分支投影 + 无损 Compaction</text>
+
+                <rect x="42" y="240" width="230" height="44" rx="7" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="54" y="258" font-size="12" font-weight="700" fill="var(--text-primary)">极简分段 System Prompt</text>
+                <text x="54" y="274" font-size="11" fill="var(--text-secondary)">不塞冗余规则，保护 KV Cache</text>
+
+                <!-- Column 2: Composable Perimeter -->
+                <rect x="309" y="28" width="262" height="274" rx="12" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                <text x="327" y="54" font-size="13.5" font-weight="800" fill="var(--layer-coding)">② 进程内组合外延</text>
+                <text x="327" y="73" font-size="11.5" fill="var(--text-muted)">Extensions · Skills · Packages</text>
+                <line x1="327" y1="84" x2="553" y2="84" stroke="var(--layer-coding-border)" />
+
+                <rect x="325" y="96" width="230" height="40" rx="7" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="337" y="113" font-size="12" font-weight="700" fill="var(--text-primary)">刻意不内置 Plan / Sub-agent</text>
+                <text x="337" y="129" font-size="11" fill="var(--text-secondary)">由扩展按团队工作流自由拼装</text>
+
+                <rect x="325" y="144" width="230" height="40" rx="7" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="337" y="161" font-size="12" font-weight="700" fill="var(--text-primary)">自定义审批与路径保护</text>
+                <text x="337" y="177" font-size="11" fill="var(--text-secondary)">挂在 tool_call 钩子拦截危险操作</text>
+
+                <rect x="325" y="192" width="230" height="40" rx="7" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="337" y="209" font-size="12" font-weight="700" fill="var(--text-primary)">Skills 渐进式披露</text>
+                <text x="337" y="225" font-size="11" fill="var(--text-secondary)">只注目录，模型按需 read 全文</text>
+
+                <rect x="325" y="240" width="230" height="44" rx="7" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="337" y="258" font-size="12" font-weight="700" fill="var(--text-primary)">自定义工具 / UI / Provider</text>
+                <text x="337" y="274" font-size="11" fill="var(--text-secondary)">支持 /reload 热重载，无需改源码</text>
+
+                <!-- Column 3: Honest OS/Sandbox Isolation -->
+                <rect x="592" y="28" width="262" height="274" rx="12" fill="var(--layer-evo-soft)" stroke="var(--layer-evo)" stroke-width="1.8" />
+                <text x="610" y="54" font-size="13.5" font-weight="800" fill="var(--layer-evo)">③ 进程外诚实隔离</text>
+                <text x="610" y="73" font-size="11.5" fill="var(--text-muted)">OS 权限 · 容器 · micro-VM</text>
+                <line x1="610" y1="84" x2="836" y2="84" stroke="var(--layer-evo-border)" />
+
+                <rect x="608" y="96" width="230" height="48" rx="7" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="620" y="114" font-size="12" font-weight="700" fill="var(--text-primary)">拒绝“安全剧场”</text>
+                <text x="620" y="131" font-size="11" fill="var(--text-secondary)">不造易被 bash 绕过的假权限弹窗</text>
+
+                <rect x="608" y="152" width="230" height="40" rx="7" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="620" y="169" font-size="12" font-weight="700" fill="var(--text-primary)">Project Trust 准入门控</text>
+                <text x="620" y="185" font-size="11" fill="var(--text-secondary)">未信任仓库不加载 .pi 本地代码</text>
+
+                <rect x="608" y="200" width="230" height="84" rx="7" fill="var(--bg-surface)" stroke="var(--border)" />
+                <text x="620" y="218" font-size="12" font-weight="700" fill="var(--text-primary)">三种真实沙箱模式</text>
+                <text x="620" y="236" font-size="11" fill="var(--text-secondary)">· Gondolin：宿主保密钥，工具进 VM</text>
+                <text x="620" y="253" font-size="11" fill="var(--text-secondary)">· Docker：整进程容器化运行</text>
+                <text x="620" y="270" font-size="11" fill="var(--text-secondary)">· OpenShell：策略受控沙箱</text>
+              </svg>
+            </div>
+          </div>
+
+          <div class="callout callout-tradeoff">
+            <div class="callout-title">三条值得反复咀嚼的反直觉取舍</div>
+            <ul>
+              <li><strong>取舍 1 · 为什么默认只给 4 个工具？</strong> 工具越多，System Prompt 越膨胀、模型选择工具的误差越大。对代码任务而言，<code>read / bash / edit / write</code> 已经是图灵完备的最小集合——查文件、搜文本直接交给 <code>bash</code> 调 <code>rg / find / ls</code>，省下宝贵的上下文预算。</li>
+              <li><strong>取舍 2 · 为什么不把 Plan Mode 和 Sub-agent 写死在内核？</strong> 这些功能高度依赖个人和团队习惯（有人喜欢先写文档再执行，有人喜欢多分支评审）。内核只提供干净的钩子、分支会话与 SDK，把“策略”留给扩展，把“机制”留在内核（经典 Unix 原则：<em>Mechanism, not policy</em>）。</li>
+              <li><strong>取舍 3 · 为什么默认不做内置权限系统？</strong> 一旦 Agent 拥有 Shell 执行能力，应用层靠正则拦截命令极易被编码、脚本或符号链接绕过，反而给用户制造虚假安全感。Pi 选择诚实声明进程边界：日常靠 Project Trust 防陌生仓库自动执行扩展，高敏场景直接把工具 <code>Operations</code> 或整个进程放进容器 / micro-VM。</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 5: Three Architectural Invariants
+             ================================================================ -->
+        <section class="section" id="sec-invariants">
+          <h2><span class="section-num">05</span> 贯穿全套课程的三条架构不变量</h2>
+          <p>
+            后面 6 课我们会深入每一层的内部数据结构与状态机。提前记住这三条 Pi 从头到尾严守的“架构不变量”，你看任何模块的设计都会豁然开朗：
+          </p>
+
+          <div class="card-grid-3">
+            <div class="info-card">
+              <h4>不变量 ① 单向无环依赖</h4>
+              <p><code>pi-ai</code> 不知循环，<code>agent-core</code> 不知磁盘与终端，<code>pi-tui</code> 零内部依赖。每一层都能独立抽出来被别的项目复用。</p>
+            </div>
+            <div class="info-card">
+              <h4>不变量 ② 事件流解耦副作用</h4>
+              <p>循环引擎不直接写文件、不直接画界面，只向外派发强类型 <code>AgentEvent</code>。持久化、TUI、JSON 日志、RPC 全是平等的订阅者。</p>
+            </div>
+            <div class="info-card">
+              <h4>不变量 ③ 无状态核 + 有状态壳</h4>
+              <p><code>runLoop()</code> 是纯粹的异步流驱动器；<code>Agent</code> 包装内存队列；<code>AgentSession</code> 包装磁盘与压缩。状态层层外包，绝不串味。</p>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>架构层</th>
+                  <th>核心职责</th>
+                  <th>最核心的抽象</th>
+                  <th>边界红线（绝对不管什么）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="badge badge-ai">pi-ai</span></td>
+                  <td>多厂商 LLM 协议归一化与流式传输</td>
+                  <td><code>streamSimple</code> / <code>EventStream</code> / <code>SystemMessage</code></td>
+                  <td>不管工具执行、不管多轮循环、不管文件持久化</td>
+                </tr>
+                <tr>
+                  <td><span class="badge badge-agent">pi-agent-core</span></td>
+                  <td>双层循环调度、干预队列、并发工具编排</td>
+                  <td><code>runLoop</code> / <code>Agent</code> / <code>AgentEvent</code></td>
+                  <td>不碰文件系统、不知道 Bash/JSONL/扩展/终端</td>
+                </tr>
+                <tr>
+                  <td><span class="badge badge-coding">pi-coding-agent</span></td>
+                  <td>把引擎装配成完整 Coding Agent</td>
+                  <td><code>AgentSession</code> / <code>SessionManager</code> / <code>ExtensionRunner</code></td>
+                  <td>不做强隔离伪沙箱、不把工作流策略焊死在内核</td>
+                </tr>
+                <tr>
+                  <td><span class="badge badge-tui">pi-tui</span></td>
+                  <td>高频流式场景下的无闪烁终端渲染</td>
+                  <td><code>Component.render(w)</code> / <code>TUI</code> 行级 Diff</td>
+                  <td>完全不认识 AI、Prompt、Agent 或任何业务逻辑</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 6: Source Pointers & Wrap-up
+             ================================================================ -->
+        <section class="section" id="sec-sources">
+          <h2><span class="section-num">06</span> Pi 源码指针与本课小结</h2>
+          <p>如果你想在 Pi 源码中印证本课提到的边界与装配关系，顺着下面这 4 个入口文件翻一遍即可，无需通读全仓：</p>
+
+          <div class="source-list">
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/docs/how-pi-works.md</div>
+              <div class="source-desc">官方 50 行极简总纲，浓缩了 Agent Loop、会话树、多形态接口与信任模型的顶层心智模型。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/agent-session.ts</div>
+              <div class="source-desc">第 3 层总控中枢 <code>AgentSession</code>，看它顶部注释与依赖导入即可直观感受“应用装配层”的定位。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/main.ts</div>
+              <div class="source-desc">CLI 启动入口，演示如何解析参数并路由到 Interactive / Print / JSON / RPC 四种运行模式。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/{ai,agent,coding-agent,tui}/package.json</div>
+              <div class="source-desc">验证四层严格单向无环依赖（尤其是 <code>pi-tui</code> 零内部依赖）最直接的证据。</div>
+            </div>
+          </div>
+
+          <div class="callout callout-invariant">
+            <div class="callout-title">本课一句话带走</div>
+            <p>
+              Pi 用<strong>“三台零回流引擎（<code>pi-ai</code> / <code>pi-agent-core</code> / <code>pi-tui</code>）+ 一层事件驱动装配壳（<code>pi-coding-agent</code>）”</strong>搭出了极简而韧性极强的 Agent Harness；下一课我们将潜入最底层 <code>pi-ai</code>，看它如何驯服碎片化的多厂商流式协议。
+            </p>
+          </div>
+        </section>
+
+        <!-- Lesson Footer Pager -->
+        <div class="lesson-pager">
+          <a class="pager-card" href="../index.html">
+            <span class="pager-label">← 返回导航</span>
+            <span class="pager-title">00 · 课程总览与路线图</span>
+          </a>
+          <a class="pager-card pager-next" href="02-pi-ai.html">
+            <span class="pager-label">下一课 →</span>
+            <span class="pager-title">第 02 课：pi-ai 统一流式协议与错误即数据</span>
+          </a>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script defer src="../assets/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      /* 1. Interactive Four-Layer Architecture Inspector */
+      window.PiLearn.createDiagramInspector({
+        containerId: "arch-diagram",
+        initialId: "coding-agent",
+        dimUnselected: false,
+        items: {
+          "coding-agent": {
+            badge: "Layer 3 · 应用装配层",
+            badgeClass: "badge-coding",
+            title: "@earendil-works/pi-coding-agent",
+            body: "整个 Coding Agent 的装配中枢。它把 pi-ai、pi-agent-core、pi-tui 三台彼此独立的引擎粘合在一起，并补齐了面向工程落地的全部状态设施：JSONL 树状会话、自动压缩、4 个内置工具、Extension/Skills 热加载、Project Trust 门控以及 5 种外部运行形态。",
+            meta: [
+              { label: "实际内部依赖", value: "pi-ai · pi-agent-core · pi-tui · pi-schema (+ 可选 codemode / mcp)" },
+              { label: "关键入口文件", value: "packages/coding-agent/src/main.ts · core/agent-session.ts" }
+            ]
+          },
+          "agent-session": {
+            badge: "Layer 3 · 核心枢纽",
+            badgeClass: "badge-coding",
+            title: "AgentSession（Headless 总控中枢）",
+            body: "所有运行形态（Interactive / Print / JSON / RPC / SDK）共同依赖的唯一核心对象。它把 Agent 的低层事件转译为持久化落盘、自动 Compaction、Context Overflow 自愈重试和统一会话事件流，让上层 UI/协议适配器薄到只剩 I/O 转换。",
+            meta: [
+              { label: "屏蔽的复杂度", value: "会话落盘 · 溢出重试 · 分支切换 · 扩展钩子编排" },
+              { label: "关键源码指针", value: "packages/coding-agent/src/core/agent-session.ts" }
+            ]
+          },
+          "agent-core": {
+            badge: "Layer 2 · 循环内核层",
+            badgeClass: "badge-agent",
+            title: "@earendil-works/pi-agent-core",
+            body: "纯粹、环境无关的 Agent 执行引擎。内部用内外双循环（runLoop）驱动多轮推理与工具调用，管理 Steering 实时转向与 Follow-up 排队，支持并发工具执行与 length 截断保护。它完全不碰磁盘、不认识 Bash 也不依赖任何 UI。",
+            meta: [
+              { label: "实际内部依赖", value: "仅依赖 pi-ai 与 pi-schema（绝不依赖 coding-agent / tui）" },
+              { label: "关键源码指针", value: "packages/agent/src/agent-loop.ts · agent.ts · types.ts" }
+            ]
+          },
+          "pi-ai": {
+            badge: "Layer 1 · 统一协议层",
+            badgeClass: "badge-ai",
+            title: "@earendil-works/pi-ai",
+            body: "把 OpenAI、Anthropic、Google、Bedrock、Mistral 等十余种厂商 API、SSE/WebSocket 传输、思考链与流式 ToolCall 差异全部消化在这一层。向上承诺“绝不抛异常的统一 EventStream”，并内置缓存友好的增量 SystemMessage 与流式 JSON 容错解析。",
+            meta: [
+              { label: "实际内部依赖", value: "仅依赖 pi-schema 与 pi-telemetry（零 Agent 概念）" },
+              { label: "关键源码指针", value: "packages/ai/src/types.ts · utils/event-stream.ts" }
+            ]
+          },
+          "pi-tui": {
+            badge: "Layer 4 · 独立渲染引擎",
+            badgeClass: "badge-tui",
+            title: "@earendil-works/pi-tui",
+            body: "最容易被误解的层：它并不是架构最顶层依赖全栈的巨无霸，而是一个零内部依赖的通用终端 UI 库。它只负责组件树布局、按行计算新旧缓冲区 Diff 并输出最小 ANSI 转义序列——只有 InteractiveMode 才需要引入它。",
+            meta: [
+              { label: "实际内部依赖", value: "无（0 个 @earendil-works/* 内部依赖，可完全独立复用）" },
+              { label: "关键源码指针", value: "packages/tui/src/tui.ts · components/" }
+            ]
+          }
+        }
+      });
+
+      /* 2. Interactive 8-Step End-to-End Sequence Player */
+      window.PiLearn.createStepPlayer({
+        containerId: "e2e-stepper",
+        intervalMs: 2800,
+        steps: [
+          {
+            badge: "Layer 4 · pi-tui",
+            badgeClass: "badge-tui",
+            title: "用户提交输入",
+            participants: ["tui", "session"],
+            desc: "你在终端编辑器敲下回车。<code>pi-tui</code> 的编辑器组件只负责收集文本并触发回调，自身不处理任何 AI 逻辑；<code>InteractiveMode</code> 随即调用 <code>session.prompt(text)</code> 把控制权交给应用装配层。",
+            state: "输入文本: \"帮我查一下 package.json 的版本号\"  |  当前状态: idle → submitting"
+          },
+          {
+            badge: "Layer 3 · coding-agent",
+            badgeClass: "badge-coding",
+            title: "装配上下文、持久化落盘并启动 Agent",
+            participants: ["session", "agent"],
+            desc: "<code>AgentSession</code> 先执行扩展的输入/启动前钩子，从 JSONL 树提取当前活跃分支历史与分段 System Prompt，把这条用户消息追加写入磁盘，再调用 <code>agent.prompt()</code> 启动底层循环。",
+            state: "JSONL 树追加: Entry#12 (role: user, parentId: #11)  |  activeBranch 已同步"
+          },
+          {
+            badge: "Layer 2 · agent-core",
+            badgeClass: "badge-agent",
+            title: "进入内循环并转换消息管道",
+            participants: ["agent", "ai"],
+            desc: "<code>runLoop</code> 启动内循环并广播 <code>agent_start</code> / <code>turn_start</code>。发请求前执行两段管道：先用 <code>transformContext</code> 做应用级上下文处理，再用 <code>convertToLlm</code> 过滤掉 UI 专属消息，得到纯净的 LLM <code>Message[]</code> 后调用 <code>streamFn()</code>。",
+            state: "AgentMessage[] ──(transformContext → convertToLlm)──▶ TranscriptContext"
+          },
+          {
+            badge: "Layer 1 · pi-ai",
+            badgeClass: "badge-ai",
+            title: "流式事件归一化并实时驱动 TUI 渲染",
+            participants: ["ai", "agent", "session", "tui"],
+            desc: "<code>pi-ai</code> 把底层厂商的 SSE/WebSocket 碎片归一化为标准 <code>EventStream</code>（<code>text_delta</code> / <code>toolcall_delta</code>）。<code>agent-core</code> 逐块封装为 <code>message_update</code> 广播出去，订阅者 <code>pi-tui</code> 仅重绘变化的那几行，做到高频输出零闪烁。",
+            state: "Event 流: start → thinking_delta → toolcall_start → toolcall_delta ..."
+          },
+          {
+            badge: "Layer 1 → Layer 3",
+            badgeClass: "badge-ai",
+            title: "模型发出 Tool Call 并落盘助手消息",
+            participants: ["ai", "agent", "session"],
+            desc: "第一轮响应结束，<code>pi-ai</code> 交付完整 <code>AssistantMessage</code>，其中 <code>stopReason === \"toolUse\"</code> 且包含 <code>read({ path: \"package.json\" })</code>。<code>agent-core</code> 派发 <code>message_end</code>，<code>AgentSession</code> 立刻把助手消息持久化进 JSONL。",
+            state: "AssistantMessage: stopReason=\"toolUse\", content=[toolCall(read, {path: \"package.json\"})]"
+          },
+          {
+            badge: "Layer 2 ↔ Layer 3 Tools",
+            badgeClass: "badge-coding",
+            title: "校验参数、跑拦截钩子并执行工具",
+            participants: ["agent", "tool"],
+            desc: "<code>agent-core</code> 先按 JSON Schema 校验参数、运行扩展的 <code>beforeToolCall</code>（可在此拦截危险操作），放行后调用 <code>read.execute()</code>。工具读取文件并经 <code>truncateHead</code> 防止超大输出爆窗，生成 <code>ToolResultMessage</code> 写回上下文与 JSONL。",
+            state: "ToolResultMessage: { content: \"...\\\"version\\\": \\\"1.8.0\\\"...\", isError: false }"
+          },
+          {
+            badge: "Layer 2 → Layer 1",
+            badgeClass: "badge-ai",
+            title: "内循环自动发起第二轮推理",
+            participants: ["agent", "ai"],
+            desc: "本轮执行了工具，内循环条件 <code>hasMoreToolCalls</code> 保持为真。在确认无需 Compaction 且 Steering 队列无插话后，自动携带刚写入的 <code>ToolResult</code> 发起 Turn 2 请求。模型读到版本号，流式输出最终自然语言回复（<code>stopReason: \"stop\"</code>）。",
+            state: "Turn 2 结束: stopReason=\"stop\", content=[text(\"当前 package.json 的版本是 1.8.0\")]"
+          },
+          {
+            badge: "Layer 2 → Layer 4",
+            badgeClass: "badge-agent",
+            title: "检查 Follow-up 队列并收敛待命",
+            participants: ["agent", "session", "tui"],
+            desc: "Turn 2 没有新工具调用、Steering 队列也为空，内循环退出；紧接着外循环检查 <code>getFollowUpMessages()</code>——若用户未排队后续指令，外循环终止并发出 <code>turn_end</code> 与 <code>agent_end</code>。<code>AgentSession</code> 收尾后，<code>pi-tui</code> 恢复输入焦点。",
+            state: "Inner Loop 退出 → Follow-up 为空 → Outer Loop 退出 → 状态回到 idle"
+          }
+        ]
+      });
+    });
+  </script>
+</body>
+</html>

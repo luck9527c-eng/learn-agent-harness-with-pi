@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 03 课：pi-agent-core 双层循环、并发工具编排与实时干预 — Pi Harness 架构精读</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <div class="sidebar-scrim"></div>
+  <div class="app-layout">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <a class="brand-link" href="../index.html">
+          <div class="brand-mark">π</div>
+          <div class="brand-text">
+            <strong>Pi Harness 架构精读</strong>
+            <span>基于 Pi 源码仓库提炼</span>
+          </div>
+        </a>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group-label">导航</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="../index.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">00</span>
+              <span class="nav-title">课程总览与路线图</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">经典四层主线</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="01-overview.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">01</span>
+              <span class="nav-title">全景鸟瞰与四层架构</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="02-pi-ai.html">
+              <span class="nav-dot dot-ai"></span>
+              <span class="nav-num">02</span>
+              <span class="nav-title">pi-ai 统一流式协议</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="03-agent-core.html" class="active">
+              <span class="nav-dot dot-agent"></span>
+              <span class="nav-num">03</span>
+              <span class="nav-title">agent-core 双层循环</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="04-tools.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">04</span>
+              <span class="nav-title">极简工具集与工程防线</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="05-session-context.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">05</span>
+              <span class="nav-title">树状会话与上下文工程</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="06-extensions-skills.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">06</span>
+              <span class="nav-title">扩展、Skills 与信任边界</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-tui"></span>
+              <span class="nav-num">07</span>
+              <span class="nav-title">多运行形态与 pi-tui 渲染</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">仓库演进地图</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-evo"></span>
+              <span class="nav-num">08</span>
+              <span class="nav-title">现代 Pi 演进与 12 包全景</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="page-toc">
+          <div class="nav-group-label">本课小节</div>
+          <ul class="page-toc-list">
+            <li><a href="#sec-why-double-loop">1. 为什么不能只写一个 while？</a></li>
+            <li><a href="#sec-double-loop-lab">2. 双层循环：5 个真实场景演练</a></li>
+            <li><a href="#sec-two-stage-ctx">3. 两段消息管道：界面 vs 模型</a></li>
+            <li><a href="#sec-parallel-tools">4. 并发工具：乱序完工、保序交卷</a></li>
+            <li><a href="#sec-safety-fuse">5. 截断熔断与生命周期钩子</a></li>
+            <li><a href="#sec-sources">6. 源码指针与一句话总结</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>第 03 / 08 课</span>
+        <span>Layer 2 · agent-core</span>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" data-menu-toggle aria-label="打开菜单">☰</button>
+          <div class="breadcrumb">
+            <a href="../index.html">课程总览</a>
+            <span>/</span>
+            <strong>第 03 课 · Layer 2：pi-agent-core 双层循环</strong>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="theme-btn" data-theme-toggle>
+            <span data-theme-icon>☾</span>
+            <span data-theme-label>暗色模式</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Hero -->
+        <section class="lesson-hero">
+          <div class="lesson-eyebrow">
+            <span class="badge badge-neutral">第 03 课</span>
+            <span class="badge badge-agent">Layer 2 · @earendil-works/pi-agent-core</span>
+            <span class="badge badge-neutral">双循环 · 实时干预 · 并发调度</span>
+          </div>
+          <h1>第二层 <code>pi-agent-core</code>：如何把“单次问答”变成可控的多轮引擎？</h1>
+          <p class="lesson-lead">
+            上一课我们有了极其稳固的 <code>pi-ai</code>：给它一组消息，它用一条不会炸栈的 <code>EventStream</code> 吐回一次回答。这一课我们要站在它上面，解决 <strong>Agent 真正干活时的控制问题</strong>：AI 正在跑的时候用户想插话怎么办？模型一次喊了 3 个工具怎么并发又不乱套？回答写一半被截断了怎么防止误执行？
+          </p>
+
+          <div class="hero-meta-grid">
+            <div class="hero-meta-card">
+              <div class="meta-label">核心定位</div>
+              <div class="meta-value">纯粹的循环状态机与事件总线，不碰磁盘、不认 Bash、不画终端 UI</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">本课 3 个交互实验台</div>
+              <div class="meta-value">5 场景双循环推演 · 并行工具时序动画 · 消息管道前后对比</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">必带走的工程心法</div>
+              <div class="meta-value">Steering/Follow-up 双队列 · 乱序完工保序写回 · length 熔断</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 1: Why NOT a simple while(hasToolCalls)?
+             ================================================================ -->
+        <section class="section" id="sec-why-double-loop">
+          <h2><span class="section-num">01</span> 为什么真正的 Agent 循环不是简单的 <code>while (hasToolCalls)</code>？</h2>
+          <p>
+            每个人第一次自己写 Agent 时，都会写出下面这段只有 6 行的“教科书版循环”：
+          </p>
+
+          <div class="code-card">
+            <div class="code-header">
+              <div class="code-header-left">
+                <span>naive-loop.pseudo.ts</span>
+                <span class="code-kind-pill">新手版（很快会撞墙）</span>
+              </div>
+              <button type="button" class="copy-btn" data-copy-code>复制</button>
+            </div>
+            <pre><code><span class="tok-kw">while</span> (<span class="tok-kw">true</span>) {
+  <span class="tok-kw">const</span> reply = <span class="tok-kw">await</span> <span class="tok-fn">callLLM</span>(messages);
+  messages.<span class="tok-fn">push</span>(reply);
+  <span class="tok-kw">if</span> (!reply.toolCalls.length) <span class="tok-kw">break</span>;  <span class="tok-cm">// 没调工具就收工</span>
+  <span class="tok-kw">for</span> (<span class="tok-kw">const</span> tc <span class="tok-kw">of</span> reply.toolCalls) {
+    messages.<span class="tok-fn">push</span>(<span class="tok-kw">await</span> <span class="tok-fn">runTool</span>(tc));
+  }
+}</code></pre>
+          </div>
+
+          <p>
+            它跑个小 Demo 没问题，但一放到真实干活场景，立刻就会冒出<strong>三个躲不开的痛点</strong>：
+          </p>
+
+          <div class="card-grid-3">
+            <div class="info-card">
+              <h4>痛点 ①：跑一半想纠偏</h4>
+              <p>AI 正在一轮轮改 5 个文件，你突然发现方向偏了，打字喊了一句：<em>“别改登录页，只改注册页！”</em>——这叫 <strong>Steering（实时转向）</strong>，必须<strong>马上插进下一轮</strong>，不能等它全改错再说。</p>
+            </div>
+            <div class="info-card">
+              <h4>痛点 ②：想顺手排下一件活</h4>
+              <p>你不想打断当前任务，只是先留言：<em>“等这段重构彻底做完，顺便把单元测试也跑一遍。”</em>——这叫 <strong>Follow-up（后续排队）</strong>，必须等它<strong>本来要收工时</strong>才拿出来接力。</p>
+            </div>
+            <div class="info-card">
+              <h4>痛点 ③：一轮喊了好几个工具</h4>
+              <p>AI 可能同时要求读文件 A、跑测试、读文件 B；也可能回答写一半被输出上限截断了。全都傻傻串行太慢，直接盲目并发又会把日志和权限弹窗搞乱。</p>
+            </div>
+          </div>
+
+          <div class="analogy-box">
+            <div class="analogy-icon">🍳</div>
+            <p>
+              <strong>生活类比：后厨大厨的两层循环。</strong><br />
+              • <strong>内循环（做完眼前这道菜）</strong>：切菜 → 下锅 → 尝咸淡（调工具），同时竖着耳朵听老板中途喊<em>“少放点盐！”</em>（<strong>Steering 实时转向</strong>），听到马上按新要求调整。<br />
+              • <strong>外循环（检查出餐单队列）</strong>：这道菜做好准备关火收工前，回头扫一眼墙上的挂单夹——如果还有下一张单<em>“再炒一份蛋炒饭”</em>（<strong>Follow-up 后续排队</strong>），就别关火，重新回到内循环接着做！
+            </p>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 2: Interactive Dual-Loop Flowchart + 5 Real Scenarios
+             ================================================================ -->
+        <section class="section" id="sec-double-loop-lab">
+          <h2><span class="section-num">02</span> 双层循环 <code>runLoop()</code>：切换 5 个真实场景亲自走一遍</h2>
+          <p>
+            下面这张流程图对应着 <code>packages/agent/src/agent-loop.ts</code> 里的真实主循环结构。点击上方 <strong>5 个常见场景</strong>，再点“下一步 →”，看流程是怎么在<strong>内循环、外循环、熔断口</strong>之间精确拐弯的：
+          </p>
+
+          <!-- INTERACTIVE LAB 1: Dual-Loop Flowchart with 5 Scenarios -->
+          <div class="diagram-card" id="loop-lab">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">FLOWCHART · 5 场景推演</span>
+                <h3 class="diagram-title">图 1：pi-agent-core 内外双循环控制流（先选场景，再逐步推演）</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <!-- Scenario Picker Tabs -->
+            <div class="lab-tabs" data-loop-scenarios></div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="pi-agent-core 内外双循环流程图">
+                <defs>
+                  <marker id="lp-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-agent)" />
+                  </marker>
+                  <marker id="lp-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-coding)" />
+                  </marker>
+                  <marker id="lp-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-evo)" />
+                  </marker>
+                  <marker id="lp-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-ai)" />
+                  </marker>
+                </defs>
+
+                <rect x="6" y="6" width="868" height="418" rx="14" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Outer Loop Frame -->
+                <rect x="22" y="24" width="836" height="314" rx="12" fill="none" stroke="var(--layer-coding-border)" stroke-width="1.6" stroke-dasharray="7 5" />
+                <rect x="34" y="14" width="218" height="20" rx="4" fill="var(--layer-coding-soft)" stroke="var(--layer-coding-border)" />
+                <text x="143" y="28" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--layer-coding)" font-family="var(--font-mono)">OUTER LOOP (Follow-up 续跑)</text>
+
+                <!-- Inner Loop Frame -->
+                <rect x="42" y="54" width="628" height="224" rx="10" fill="var(--bg-surface)" fill-opacity="0.48" stroke="var(--layer-agent-border)" stroke-width="1.8" />
+                <rect x="54" y="44" width="256" height="20" rx="4" fill="var(--layer-agent-soft)" stroke="var(--layer-agent-border)" />
+                <text x="182" y="58" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--layer-agent)" font-family="var(--font-mono)">INNER LOOP (工具调用 + Steering 转向)</text>
+
+                <!-- Node: prep -->
+                <g data-loop-node="prep">
+                  <rect class="node-box" x="62" y="96" width="140" height="72" rx="9" fill="var(--bg-surface)" stroke="var(--layer-agent)" stroke-width="1.8" />
+                  <text x="132" y="121" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)">① 准备本轮消息</text>
+                  <text x="132" y="140" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">塞入 Steering / 准备钩子</text>
+                  <text x="132" y="156" text-anchor="middle" font-size="10.2" fill="var(--text-muted)">prepareNextTurn / Request</text>
+                </g>
+
+                <!-- Arrow prep -> llm -->
+                <line x1="202" y1="132" x2="228" y2="132" stroke="var(--layer-agent)" stroke-width="2" marker-end="url(#lp-teal)" />
+
+                <!-- Node: llm -->
+                <g data-loop-node="llm">
+                  <rect class="node-box" x="234" y="96" width="144" height="72" rx="9" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="1.8" />
+                  <text x="306" y="121" text-anchor="middle" font-size="12" font-weight="700" fill="var(--layer-ai)">② 调 pi-ai 流式推理</text>
+                  <text x="306" y="140" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">transformContext</text>
+                  <text x="306" y="156" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">→ convertToLlm</text>
+                </g>
+
+                <!-- Arrow llm -> hard-exit (error/abort) -->
+                <line x1="306" y1="168" x2="306" y2="352" stroke="var(--layer-evo)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#lp-rose)" />
+                <text x="298" y="294" text-anchor="end" font-size="10" fill="var(--layer-evo)">error / aborted</text>
+
+                <!-- Arrow llm -> tools -->
+                <line x1="378" y1="132" x2="404" y2="132" stroke="var(--layer-ai)" stroke-width="2" marker-end="url(#lp-blue)" />
+
+                <!-- Node: tools -->
+                <g data-loop-node="tools">
+                  <rect class="node-box" x="410" y="76" width="136" height="66" rx="9" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <text x="478" y="100" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)">③ 执行工具批次</text>
+                  <text x="478" y="118" text-anchor="middle" font-size="10.3" fill="var(--text-secondary)">校验 + beforeToolCall</text>
+                  <text x="478" y="133" text-anchor="middle" font-size="10.3" fill="var(--text-muted)">并行或串行 → 回写结果</text>
+                </g>
+
+                <!-- Node: truncate -->
+                <g data-loop-node="truncate">
+                  <rect class="node-box" x="410" y="156" width="136" height="58" rx="9" fill="var(--layer-evo-soft)" stroke="var(--layer-evo)" stroke-width="1.6" />
+                  <text x="478" y="179" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-evo)">③' 截断熔断!</text>
+                  <text x="478" y="197" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">stopReason="length"</text>
+                  <text x="478" y="210" text-anchor="middle" font-size="9.8" fill="var(--layer-evo)">全部拒执行并报错</text>
+                </g>
+
+                <!-- Arrow tools -> steer -->
+                <line x1="546" y1="109" x2="572" y2="124" stroke="var(--layer-coding)" stroke-width="1.8" marker-end="url(#lp-amber)" />
+                <line x1="546" y1="185" x2="572" y2="152" stroke="var(--layer-evo)" stroke-width="1.8" marker-end="url(#lp-rose)" />
+
+                <!-- Node: steer -->
+                <g data-loop-node="steer">
+                  <rect class="node-box" x="572" y="96" width="84" height="84" rx="9" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="1.8" />
+                  <text x="614" y="122" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-agent)">④ 检查</text>
+                  <text x="614" y="139" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-primary)">有工具?</text>
+                  <text x="614" y="156" text-anchor="middle" font-size="10.3" fill="var(--text-secondary)">或 Steering</text>
+                  <text x="614" y="171" text-anchor="middle" font-size="10.3" fill="var(--text-secondary)">有插话?</text>
+                </g>
+
+                <!-- Inner Loop Back Arrow (Yes: loop back to prep!) -->
+                <path d="M 614 180 L 614 252 L 132 252 L 132 174" fill="none" stroke="var(--layer-agent)" stroke-width="2" marker-end="url(#lp-teal)" />
+                <rect x="308" y="241" width="150" height="20" rx="4" fill="var(--bg-surface)" stroke="var(--layer-agent-border)" />
+                <text x="383" y="255" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--layer-agent)">是：继续内循环下一轮</text>
+
+                <!-- Exit Inner Loop -> Follow-up Check -->
+                <line x1="656" y1="138" x2="696" y2="138" stroke="var(--layer-coding)" stroke-width="2" marker-end="url(#lp-amber)" />
+                <text x="676" y="130" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--text-muted)">否</text>
+
+                <!-- Node: followup -->
+                <g data-loop-node="followup">
+                  <rect class="node-box" x="702" y="96" width="138" height="84" rx="9" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.9" />
+                  <text x="771" y="122" text-anchor="middle" font-size="12" font-weight="700" fill="var(--layer-coding)">⑤ 检查 Follow-up</text>
+                  <text x="771" y="142" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">还有排队的</text>
+                  <text x="771" y="159" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">下一件任务吗？</text>
+                </g>
+
+                <!-- Outer Loop Back Arrow (Follow-up exists -> jump back to prep!) -->
+                <path d="M 771 180 L 771 312 L 96 312 L 96 174" fill="none" stroke="var(--layer-coding)" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#lp-amber)" />
+                <rect x="444" y="301" width="214" height="20" rx="4" fill="var(--bg-surface)" stroke="var(--layer-coding-border)" />
+                <text x="551" y="315" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--layer-coding)">有：装填为待办，重进内循环</text>
+
+                <!-- Final Exit Arrow: followup -> end -->
+                <path d="M 840 138 L 850 138 L 850 380 L 626 380" fill="none" stroke="var(--layer-agent)" stroke-width="2" marker-end="url(#lp-teal)" />
+                <text x="808" y="218" text-anchor="middle" font-size="10.2" font-weight="700" fill="var(--layer-agent)">无排队</text>
+
+                <!-- Node: end -->
+                <g data-loop-node="end">
+                  <rect class="node-box" x="234" y="356" width="386" height="48" rx="10" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-width="2" />
+                  <text x="427" y="378" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text-primary)">⑥ 发出 agent_end，结束本次运行</text>
+                  <text x="427" y="395" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">等所有订阅者（落盘/UI）收尾后，状态才回到 idle</text>
+                </g>
+              </svg>
+            </div>
+
+            <!-- Stepper Controls -->
+            <div class="stepper-controls">
+              <div class="stepper-pills" data-loop-pills></div>
+              <div class="stepper-buttons">
+                <button type="button" class="diagram-btn" data-loop-prev>← 上一步</button>
+                <button type="button" class="diagram-btn primary" data-loop-next>下一步 →</button>
+                <button type="button" class="diagram-btn" data-loop-reset>重置</button>
+              </div>
+            </div>
+
+            <div class="stepper-narrative">
+              <div class="stepper-step-head">
+                <span class="badge badge-agent" data-loop-badge>Step 1</span>
+                <h4 class="stepper-step-title" data-loop-title></h4>
+              </div>
+              <p class="stepper-step-desc" data-loop-desc></p>
+              <div class="stepper-state-box" data-loop-state></div>
+            </div>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>双队列的两种排空模式（<code>one-at-a-time</code> vs <code>all</code>）&amp; 为何 <code>agent_end</code> 不等于 <code>idle</code></span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <ul>
+                <li><strong>一次塞一条 vs 一次全倒（<code>QueueMode</code>）</strong>：假如你在 AI 干活时连发了 3 条 Steering 消息：
+                  <ul>
+                    <li><code>"one-at-a-time"</code>（默认）：每轮只从队头取<strong>最老的 1 条</strong>交给模型，让它一步步消化，其余留在队列里等下一轮。</li>
+                    <li><code>"all"</code>：一口气把队列里 3 条全倒进本轮，适合“我一次性交代好几条补充条件”。</li>
+                  </ul>
+                </li>
+                <li><strong><code>agent_end</code> 发出后，为什么还不算空闲（<code>idle</code>）？</strong>
+                  在 <code>packages/agent/src/agent.ts</code> 里，所有 <code>agent.subscribe()</code> 监听器都是被 <code>await</code> 等着跑完的（比如把最后一条消息写进硬盘、刷新统计）。只有等 <code>agent_end</code> 的所有监听器都收尾，<code>waitForIdle()</code> 才会放行，避免你刚看到结束信号就立刻 <code>reset()</code> 把正在落盘的数据冲掉。</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 3: Two-Stage Message Pipeline (transformContext -> convertToLlm)
+             ================================================================ -->
+        <section class="section" id="sec-two-stage-ctx">
+          <h2><span class="section-num">03</span> 两段式消息管道：给“人看的记录”和给“模型看的记录”分开管</h2>
+          <p>
+            真实的应用里，聊天记录并不全是“用户说 / AI 说”。界面上经常还混着一些<strong>只给人类或程序看的小卡片</strong>：比如“<em>已切换模型</em>”“<em>已自动压缩旧对话</em>”“<em>用户手动敲了 !git status 的输出</em>”。
+          </p>
+          <p>
+            但大模型 API 只认 <strong>4 种标准角色</strong>（<code>system</code>、<code>user</code>、<code>assistant</code>、<code>toolResult</code>）。如果你把 UI 提示卡片直接扔给大模型，对面直接报错！所以 <code>pi-agent-core</code> 每次发请求前，都走一道<strong>两步过滤漏斗</strong>：
+          </p>
+
+          <!-- INTERACTIVE LAB 2: transformContext -> convertToLlm Concrete Pipeline -->
+          <div class="lab-card" id="pipeline-lab">
+            <div class="lab-header">
+              <div class="lab-title-wrap">
+                <span class="diagram-type-pill">INTERACTIVE LAB 2 · 两段漏斗</span>
+                <h3 class="lab-title">实验台 2：同一份对话记录，怎么变成发给大模型的纯净数组？</h3>
+              </div>
+            </div>
+
+            <div class="lab-tabs" data-pipe-tabs></div>
+
+            <div class="lab-body">
+              <p class="lab-explain" data-pipe-explain></p>
+              <div class="lab-pane">
+                <div class="lab-pane-head">
+                  <span data-pipe-head>当前阶段的消息数组</span>
+                  <span class="status-pill status-ok" data-pipe-pill>6 条消息</span>
+                </div>
+                <pre data-pipe-code></pre>
+              </div>
+            </div>
+          </div>
+
+          <p>
+            记住这个干净的分工：<strong><code>transformContext</code> 用来做“增删裁剪”</strong>（比如塞一点外部记忆、或者扔掉太老的轮次），<strong><code>convertToLlm</code> 用来做“翻译过滤”</strong>（扔掉纯 UI 通知，把自定义卡片翻译成模型看得懂的 <code>user</code> 消息）。两者都<strong>只改临时数组，不破坏应用里的完整记录</strong>。
+          </p>
+        </section>
+
+        <!-- ================================================================
+             Section 4: Parallel Tool Execution (Out-of-order finish, In-order writeback)
+             ================================================================ -->
+        <section class="section" id="sec-parallel-tools">
+          <h2><span class="section-num">04</span> 并发工具编排：顺序安检 → 并发干活 → 乱序报完工 → 保序交卷</h2>
+          <p>
+            假设模型在一轮回复里同时喊了 <strong>3 个工具</strong>：
+            <br /><code>[ read(a.ts), bash("npm test"), read(b.ts) ]</code>
+          </p>
+          <p>
+            如果一个一个排队执行，总耗时是 <code>50ms + 2000ms + 120ms = 2170ms</code>，慢！但如果直接无脑丢进 <code>Promise.all()</code>，又会惹出两个麻烦：
+            ① 如果两个工具都要弹“是否允许执行？”确认框，弹窗会打架；
+            ② 哪个先跑完谁就先塞进 <code>messages</code>，结果顺序和模型原本发出的顺序对不上。
+          </p>
+          <p>
+            <code>pi-agent-core</code> 的 <code>executeToolCallsParallel()</code> 设计了一套特别舒服的四步节奏。点“下一步 →”亲眼看一遍：
+          </p>
+
+          <!-- INTERACTIVE LAB 3: Parallel Tool Execution Timeline -->
+          <div class="diagram-card" id="par-lab">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">TIMELINE · 单步推演</span>
+                <h3 class="diagram-title">图 2：3 个工具并发执行时，“报完工”和“写回历史”为什么顺序不同？</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="并行工具执行时间线">
+                <rect x="6" y="6" width="868" height="288" rx="12" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Time Axis Labels -->
+                <line x1="176" y1="46" x2="836" y2="46" stroke="var(--border-strong)" stroke-width="1.5" />
+                <text x="176" y="34" font-size="11" font-family="var(--font-mono)" fill="var(--text-muted)">0ms</text>
+                <text x="276" y="34" font-size="11" font-family="var(--font-mono)" fill="var(--text-muted)">预检</text>
+                <text x="380" y="34" font-size="11" font-family="var(--font-mono)" fill="var(--text-muted)">50ms</text>
+                <text x="480" y="34" font-size="11" font-family="var(--font-mono)" fill="var(--text-muted)">120ms</text>
+                <text x="690" y="34" font-size="11" font-family="var(--font-mono)" fill="var(--text-muted)">2000ms</text>
+                <text x="790" y="34" font-size="11" font-family="var(--font-mono)" fill="var(--text-muted)">交卷</text>
+
+                <!-- Row Labels -->
+                <text x="26" y="96" font-size="12.5" font-weight="700" fill="var(--text-primary)">#1 read(a.ts)</text>
+                <text x="26" y="113" font-size="10.5" fill="var(--text-muted)">快 · 50ms</text>
+
+                <text x="26" y="160" font-size="12.5" font-weight="700" fill="var(--text-primary)">#2 bash(test)</text>
+                <text x="26" y="177" font-size="10.5" fill="var(--text-muted)">慢 · 2000ms</text>
+
+                <text x="26" y="224" font-size="12.5" font-weight="700" fill="var(--text-primary)">#3 read(b.ts)</text>
+                <text x="26" y="241" font-size="10.5" fill="var(--text-muted)">中 · 120ms</text>
+
+                <!-- Horizontal Guides -->
+                <line x1="176" y1="100" x2="836" y2="100" stroke="var(--border)" stroke-dasharray="3 3" />
+                <line x1="176" y1="164" x2="836" y2="164" stroke="var(--border)" stroke-dasharray="3 3" />
+                <line x1="176" y1="228" x2="836" y2="228" stroke="var(--border)" stroke-dasharray="3 3" />
+
+                <!-- Step 1: Sequential Preflight -->
+                <g data-step-group="1">
+                  <rect x="176" y="84" width="38" height="30" rx="5" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.6" />
+                  <text x="195" y="103" text-anchor="middle" font-size="10" font-weight="700" fill="var(--layer-coding)">检#1</text>
+                  <rect x="216" y="148" width="38" height="30" rx="5" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.6" />
+                  <text x="235" y="167" text-anchor="middle" font-size="10" font-weight="700" fill="var(--layer-coding)">检#2</text>
+                  <rect x="256" y="212" width="38" height="30" rx="5" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.6" />
+                  <text x="275" y="231" text-anchor="middle" font-size="10" font-weight="700" fill="var(--layer-coding)">检#3</text>
+                </g>
+
+                <!-- Step 2: Parallel execution starts -> #1 finishes FIRST -->
+                <g data-step-group="2">
+                  <rect x="304" y="84" width="82" height="30" rx="5" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="2" />
+                  <text x="345" y="103" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--layer-agent)">执行 50ms</text>
+                  <circle cx="394" cy="99" r="9" fill="var(--layer-agent)" />
+                  <text x="394" y="103" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">1</text>
+                  <text x="410" y="103" font-size="10.5" font-weight="700" fill="var(--layer-agent)">先发 tool_execution_end</text>
+                </g>
+
+                <!-- Step 3: #3 finishes SECOND -->
+                <g data-step-group="3">
+                  <rect x="304" y="212" width="182" height="30" rx="5" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="2" />
+                  <text x="395" y="231" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--layer-agent)">并发执行 120ms</text>
+                  <circle cx="494" cy="227" r="9" fill="var(--layer-agent)" />
+                  <text x="494" y="231" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">2</text>
+                  <text x="510" y="231" font-size="10.5" font-weight="700" fill="var(--layer-agent)">次发 tool_execution_end</text>
+                </g>
+
+                <!-- Step 4: #2 finishes LAST -->
+                <g data-step-group="4">
+                  <rect x="304" y="148" width="388" height="30" rx="5" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="2" />
+                  <text x="498" y="167" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--layer-ai)">并发执行 2000ms（最慢，决定总耗时）</text>
+                  <circle cx="700" cy="163" r="9" fill="var(--layer-ai)" />
+                  <text x="700" y="167" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">3</text>
+                </g>
+
+                <!-- Step 5: Ordered Writeback -->
+                <g data-step-group="5">
+                  <rect x="742" y="72" width="98" height="186" rx="9" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="2" />
+                  <text x="791" y="92" text-anchor="middle" font-size="10.8" font-weight="800" fill="var(--layer-coding)">按原序交卷</text>
+                  <rect x="752" y="104" width="78" height="32" rx="5" fill="var(--bg-surface)" stroke="var(--layer-coding-border)" />
+                  <text x="791" y="124" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-primary)">① Result #1</text>
+                  <rect x="752" y="148" width="78" height="32" rx="5" fill="var(--bg-surface)" stroke="var(--layer-coding-border)" />
+                  <text x="791" y="168" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-primary)">② Result #2</text>
+                  <rect x="752" y="192" width="78" height="32" rx="5" fill="var(--bg-surface)" stroke="var(--layer-coding-border)" />
+                  <text x="791" y="212" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-primary)">③ Result #3</text>
+                  <text x="791" y="244" text-anchor="middle" font-size="10" fill="var(--layer-coding)">顺序严格不变 ✓</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="stepper-controls">
+              <div class="stepper-pills" data-step-pills></div>
+              <div class="stepper-buttons">
+                <button type="button" class="diagram-btn" data-step-prev>← 上一步</button>
+                <button type="button" class="diagram-btn primary" data-step-next>下一步 →</button>
+                <button type="button" class="diagram-btn" data-step-play>自动播放</button>
+                <button type="button" class="diagram-btn" data-step-reset>重置</button>
+              </div>
+            </div>
+
+            <div class="stepper-narrative">
+              <div class="stepper-step-head">
+                <span class="badge badge-agent" data-step-badge>Step 1</span>
+                <h4 class="stepper-step-title" data-step-title></h4>
+              </div>
+              <p class="stepper-step-desc" data-step-desc></p>
+              <div class="stepper-state-box" data-step-state></div>
+            </div>
+          </div>
+
+          <p style="font-size: 13.8px; color: var(--text-secondary);">
+            💡 <strong>顺便记住一个保护规则</strong>：如果这一批里<strong>只要有任意一个工具</strong>声明了 <code>executionMode: "sequential"</code>（比如某个不支持并发的外部设备操作），Pi 会自动把<strong>整批</strong>降级成串行一个一个跑。另外第 04 课还会看到：就算都是并行，<code>pi-coding-agent</code> 也会给<strong>改同一个文件</strong>的写操作偷偷加一把排队锁！
+          </p>
+        </section>
+
+        <!-- ================================================================
+             Section 5: Truncation Safety Fuse & Lifecycle Hooks
+             ================================================================ -->
+        <section class="section" id="sec-safety-fuse">
+          <h2><span class="section-num">05</span> 截断熔断与 5 个生命周期钩子：不改内核也能插规则</h2>
+          <p>
+            还记得上一课里“流式 JSON 截断”的坑吗？<code>pi-agent-core</code> 在这里又加了一道<strong>更狠的总保险丝</strong>：
+          </p>
+
+          <div class="callout callout-tradeoff">
+            <div class="callout-title">防线：只要 <code>message.stopReason === "length"</code>，整批工具一个都不执行！</div>
+            <p>
+              为什么？因为有些容错解析器哪怕在输出被 <code>max_tokens</code> 拦腰截断时，也可能“好心”补齐括号，凑出一个<strong>语法合法、但内容漏了一半</strong>的 JSON！如果模型正打算调用 <code>write</code> 覆盖一个重要文件，拿这种半截参数执行就是灾难。<br /><br />
+              所以 Pi 定下死规矩：<strong>一旦看到 <code>stopReason === "length"</code>，直接跳过执行</strong>，把这批里的每一个工具调用都填上“输出触及长度上限，未执行，请完整重新发起”的错误结果退回给模型。
+            </p>
+          </div>
+
+          <h3>把策略留在外面：<code>agent-core</code> 留下的 5 个干净插槽</h3>
+          <p>
+            前面说过，<code>pi-agent-core</code> 自己不认识磁盘、权限弹窗和自动压缩——它靠下面 <strong>5 个回调钩子</strong>让上层（比如 <code>pi-coding-agent</code> 和你的扩展）精准插手每一个关键节点：
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>钩子名</th>
+                  <th>什么时候触发</th>
+                  <th>上层拿它干什么（举例）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>prepareNextTurn</code></td>
+                  <td>准备开始下一轮前（上一轮刚结束）</td>
+                  <td>检查上下文快满了 → 触发自动压缩（Compaction），换掉旧历史再开下一轮</td>
+                </tr>
+                <tr>
+                  <td><code>prepareRequest</code></td>
+                  <td>每次发 LLM 请求前一瞬间（含第一轮）</td>
+                  <td>临时切换模型、调整思考强度（<code>thinkingLevel</code>）或更新请求上下文</td>
+                </tr>
+                <tr>
+                  <td><code>beforeToolCall</code></td>
+                  <td>工具参数校验完、真正执行前</td>
+                  <td>安全拦截 / 弹窗审批：返回 <code>{ block: true, reason: "..." }</code> 就不执行</td>
+                </tr>
+                <tr>
+                  <td><code>afterToolCall</code></td>
+                  <td>工具跑完、结果写回上下文前</td>
+                  <td>脱敏敏感内容、替换输出或加上截断提示</td>
+                </tr>
+                <tr>
+                  <td><code>finishTurn</code></td>
+                  <td>助手与工具结果全部落定、准备 <code>turn_end</code> 前</td>
+                  <td>返回 <code>{ action: "end" }</code> 强行收尾，或 <code>{ action: "continue" }</code> 强制再跑一轮</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>“工具里再调工具”（<code>runToolCall</code>）&amp; 整批提前结束规则（<code>terminate</code>）</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <ul>
+                <li><strong><code>runToolCall()</code> 复用了同一套安检流程</strong>：在 Pi 里，有的高级工具（比如第 08 课会看到的 JS 沙箱 <code>codemode</code>）运行途中会再去调别的工具。它不用自己乱调 <code>tool.execute()</code>，而是调用导出的 <code>runToolCall()</code>，这样参数校验、<code>beforeToolCall</code> 拦截和 <code>afterToolCall</code> 钩子<strong>依然一视同仁生效</strong>，绝不留下后门。</li>
+                <li><strong><code>terminate: true</code> 的“一票否决”保护</strong>：某个工具（或 <code>beforeToolCall</code> 拦截）可以顺手标上 <code>terminate: true</code>，提示循环“干完就停，别再调 LLM 了”。但前提是<strong>这一批里的每一个工具结果都标了 <code>terminate: true</code></strong>——只要还有别的工具正常完成了任务，模型就仍然需要看到它们的结果。</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 6: Source Pointers & Wrap-up
+             ================================================================ -->
+        <section class="section" id="sec-sources">
+          <h2><span class="section-num">06</span> Pi 源码指针与本课小结</h2>
+          <p>如果你想在 Pi 源码仓库里印证本课的控制流，<code>packages/agent/src/</code> 整个目录加起来也就 6 个文件，非常清爽：</p>
+
+          <div class="source-list">
+            <div class="source-item">
+              <div class="source-path">packages/agent/src/agent-loop.ts</div>
+              <div class="source-desc">核心双层循环 <code>runLoop</code>、并发工具调度 <code>executeToolCallsParallel</code>、<code>length</code> 截断熔断与 <code>runToolCall</code>。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/agent/src/agent.ts</div>
+              <div class="source-desc">有状态包装类 <code>Agent</code>：维护内存消息数组、<code>PendingMessageQueue</code>（Steering / Follow-up）、AbortSignal 与订阅广播。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/agent/src/types.ts</div>
+              <div class="source-desc"><code>AgentEvent</code>、5 个生命周期钩子签名、<code>AgentTool</code> 与 <code>QueueMode</code> 完整契约。</div>
+            </div>
+          </div>
+
+          <div class="callout callout-invariant">
+            <div class="callout-title">本课 4 句大白话总结</div>
+            <ul>
+              <li><strong>双层循环</strong> = 内循环管“把眼前这轮活干完 + 随时听 Steering 插话”，外循环管“临收工前再看一眼 Follow-up 挂单夹”。</li>
+              <li><strong>两段漏斗</strong> = <code>transformContext</code> 做裁剪增删，<code>convertToLlm</code> 过滤掉纯 UI 提示，只给模型发它认识的 4 种角色。</li>
+              <li><strong>并发工具</strong> = 先顺序做安检 → 再并发干活 → 谁先完谁先通知 UI 停转圈 → 最后按模型喊的<strong>原始顺序</strong>写回历史。</li>
+              <li><strong>安全熔断</strong> = 只要 <code>stopReason === "length"</code>，整批工具一律拒执行，防止拿着“漏了一半的合法 JSON”闯祸。</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Lesson Footer Pager -->
+        <div class="lesson-pager">
+          <a class="pager-card" href="02-pi-ai.html">
+            <span class="pager-label">← 上一课</span>
+            <span class="pager-title">第 02 课：pi-ai 统一流式协议</span>
+          </a>
+          <a class="pager-card pager-next" href="04-tools.html">
+            <span class="pager-label">下一课 →</span>
+            <span class="pager-title">第 04 课：极简工具集与工程防线</span>
+          </a>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script defer src="../assets/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      /* ====================================================================
+         LAB 1: Dual-Loop 5-Scenario Interactive Walkthrough
+         ==================================================================== */
+      var loopScenarios = [
+        {
+          label: "① 常规工具循环",
+          steps: [
+            {
+              node: "prep",
+              badge: "Turn 1 · 准备",
+              badgeClass: "badge-agent",
+              title: "进入内循环，准备第 1 轮请求",
+              desc: "用户问：“帮我查一下 package.json 的版本号”。目前 Steering 队列为空，直接带着用户消息进入推理。",
+              state: "pendingMessages: []  |  hasMoreToolCalls: true (初始为真，确保至少跑一轮)"
+            },
+            {
+              node: "llm",
+              badge: "Turn 1 · 推理",
+              badgeClass: "badge-ai",
+              title: "调用 pi-ai：模型决定调用 read",
+              desc: "经过消息管道转换后调用 <code>streamFn()</code>，模型流式返回 <code>toolCall: read(\"package.json\")</code>，<code>stopReason: \"toolUse\"</code>。",
+              state: "toolCalls: [read({ path: \"package.json\" })]  |  stopReason: \"toolUse\""
+            },
+            {
+              node: "tools",
+              badge: "Turn 1 · 工具",
+              badgeClass: "badge-coding",
+              title: "执行 read 工具并写回结果",
+              desc: "参数校验通过，<code>beforeToolCall</code> 放行，读取文件内容并生成 <code>ToolResultMessage</code> 追加进上下文。",
+              state: "hasMoreToolCalls = true (还要把工具结果递回给模型看)"
+            },
+            {
+              node: "steer",
+              badge: "Turn 1 · 判定",
+              badgeClass: "badge-agent",
+              title: "内循环条件满足 → 回头再来一轮",
+              desc: "<code>hasMoreToolCalls</code> 为真，所以内循环<strong>不退出</strong>，立刻绕回左边的准备节点发起 Turn 2。",
+              state: "while (hasMoreToolCalls || pendingMessages.length > 0) ──▶ true!"
+            },
+            {
+              node: "llm",
+              badge: "Turn 2 · 推理",
+              badgeClass: "badge-ai",
+              title: "Turn 2：模型读到结果并给出最终答案",
+              desc: "模型看到文件内容里的 <code>\"version\": \"1.8.0\"</code>，直接输出自然语言回复，没有新工具调用。",
+              state: "toolCalls: []  |  stopReason: \"stop\"  |  hasMoreToolCalls = false"
+            },
+            {
+              node: "steer",
+              badge: "退出内循环",
+              badgeClass: "badge-agent",
+              title: "没有工具也没有插话 → 离开内循环",
+              desc: "本轮没调工具、Steering 队列也空了，内循环正常退出，走向右侧的外循环检查口。",
+              state: "hasMoreToolCalls: false && pendingMessages: [] ──▶ 离开内循环"
+            },
+            {
+              node: "followup",
+              badge: "外循环检查",
+              badgeClass: "badge-coding",
+              title: "检查 Follow-up 队列：空的！",
+              desc: "墙上挂单夹里没有排队任务，外循环 <code>break</code> 收尾。",
+              state: "getFollowUpMessages() ──▶ []"
+            },
+            {
+              node: "end",
+              badge: "结束",
+              badgeClass: "badge-neutral",
+              title: "发出 agent_end，等订阅者收尾后回到 idle",
+              desc: "通知落盘和界面监听器完成最后清理，本次对话圆满结束。",
+              state: "状态: running ──▶ agent_end ──▶ listeners settled ──▶ idle"
+            }
+          ]
+        },
+        {
+          label: "② 运行中途插话 (Steering)",
+          steps: [
+            {
+              node: "llm",
+              badge: "Turn 1 · 执行中",
+              badgeClass: "badge-ai",
+              title: "模型正在忙着执行一轮工具",
+              desc: "AI 刚刚发起了 <code>edit(\"login.ts\")</code>。就在工具正在跑的时候，你发现它改错文件了，立刻敲了一句：<em>“别改 login.ts，改 signup.ts！”</em>（放进了 <strong>Steering</strong> 队列）。",
+              state: "steeringQueue: [\"别改 login.ts，改 signup.ts！\"]  |  followUpQueue: []"
+            },
+            {
+              node: "tools",
+              badge: "Turn 1 · 注意!",
+              badgeClass: "badge-coding",
+              title: "当前这一批工具仍会跑完（不硬砍）",
+              desc: "注意 Pi 的设计边界：<strong>Steering 不会在半空中跳过当前工具</strong>，而是等本轮工具批次老老实实收尾、记录完整结果后，再在轮次间隙把你的话插进来。",
+              state: "当前工具结果正常写回，保持 toolCall ↔ toolResult 配对完整"
+            },
+            {
+              node: "steer",
+              badge: "关键拐点",
+              badgeClass: "badge-agent",
+              title: "内循环末尾拉取 Steering 队列！",
+              desc: "哪怕本轮没有更多工具调用，<code>pendingMessages</code> 里已经有了你的插话！内循环条件立刻保持为 <strong>true</strong>，绝不退出。",
+              state: "pendingMessages = steeringQueue.drain() ──▶ [\"别改 login.ts，改 signup.ts！\"]"
+            },
+            {
+              node: "prep",
+              badge: "Turn 2 · 注入",
+              badgeClass: "badge-agent",
+              title: "把你的纠偏消息直接塞进下一轮上下文",
+              desc: "<code>prepareNextTurn</code> 完成后，把这条 Steering 消息发出并追加进 transcript，模型立刻在新一轮里看到你的最新指令。",
+              state: "messages.push({ role: \"user\", content: \"别改 login.ts，改 signup.ts！\" })"
+            },
+            {
+              node: "llm",
+              badge: "Turn 2 · 纠偏",
+              badgeClass: "badge-ai",
+              title: "模型马上掉头去改 signup.ts",
+              desc: "你不用干等它把整个错误计划全做完，也不用强行 Abort 丢进度——丝滑地完成了中途纠偏。",
+              state: "方向已修正 ✓  |  steeringQueue 已清空"
+            }
+          ]
+        },
+        {
+          label: "③ 排下一件活 (Follow-up)",
+          steps: [
+            {
+              node: "llm",
+              badge: "Task 1 · 收尾",
+              badgeClass: "badge-ai",
+              title: "第 1 件任务做完了，准备收工",
+              desc: "刚才 AI 干活期间，你用 <code>followUp()</code> 排了一句：<em>“等重构彻底做完，再帮我跑一遍测试”</em>。注意：这条消息<strong>没有</strong>放进 Steering，所以干活期间没有打扰 AI。",
+              state: "steeringQueue: []  |  followUpQueue: [\"再帮我跑一遍测试\"]"
+            },
+            {
+              node: "steer",
+              badge: "离开内循环",
+              badgeClass: "badge-agent",
+              title: "没有工具也没有 Steering → 先出内循环",
+              desc: "第 1 件任务自然收束，内循环正常退出，走到外循环的挂单检查口。",
+              state: "hasMoreToolCalls: false && pendingMessages: [] ──▶ 离开内循环"
+            },
+            {
+              node: "followup",
+              badge: "关键拐点!",
+              badgeClass: "badge-coding",
+              title: "外循环发现挂单夹里有 Follow-up！",
+              desc: "<code>getFollowUpMessages()</code> 取出了“再帮我跑一遍测试”，把它装进 <code>pendingMessages</code>，然后 <code>continue</code> <strong>重新跳进内循环！</strong>",
+              state: "pendingMessages = [\"再帮我跑一遍测试\"]  |  followUpQueue: []"
+            },
+            {
+              node: "prep",
+              badge: "Task 2 · 启动",
+              badgeClass: "badge-agent",
+              title: "无缝接力开启第 2 件任务",
+              desc: "整个过程甚至没有发出 <code>agent_end</code>，界面保持连贯运行，模型立刻接着上一份上下文跑测试。",
+              state: "重进 Inner Loop → messages.push(\"再帮我跑一遍测试\")"
+            },
+            {
+              node: "end",
+              badge: "全部完成",
+              badgeClass: "badge-neutral",
+              title: "测试跑完、挂单夹彻底空了才结束",
+              desc: "直到再也没有 Steering 也没有 Follow-up，才正式发出 <code>agent_end</code>。",
+              state: "两件任务一气呵成 ✓  |  agent_end"
+            }
+          ]
+        },
+        {
+          label: "④ 输出截断熔断 (length)",
+          steps: [
+            {
+              node: "llm",
+              badge: "异常信号",
+              badgeClass: "badge-evo",
+              title: "模型写大文件撞上输出长度上限！",
+              desc: "模型打算调用 <code>write</code> 写入一个 800 行文件，结果写到第 400 行撞上了 <code>max_tokens</code>，<code>pi-ai</code> 返回 <code>stopReason: \"length\"</code>。",
+              state: "stopReason: \"length\"  |  toolCalls: [write({ path: \"app.ts\", content: \"...半截\" })]"
+            },
+            {
+              node: "truncate",
+              badge: "触发总保险丝",
+              badgeClass: "badge-evo",
+              title: "绕过工具执行！全部直接判错",
+              desc: "因为半截参数即使被容错解析器勉强拼成合法 JSON，内容也是<strong>残缺的</strong>。<code>agent-loop</code> 绝不执行其中任何一条工具调用，而是为每条生成一条错误结果：“输出撞上上限，参数可能被截断，未执行，请完整重新发起。”",
+              state: "failToolCallsFromTruncatedMessage() ──▶ isError: true  |  磁盘毫发无伤 ✓"
+            },
+            {
+              node: "steer",
+              badge: "反馈给模型",
+              badgeClass: "badge-agent",
+              title: "带着报错结果回到下一轮",
+              desc: "模型下一轮会收到明确提示，自己调整策略（比如拆成小块写入），而不是留下一份坏掉的半截文件。",
+              state: "hasMoreToolCalls = true ──▶ 回到 Turn 2 让模型补救"
+            }
+          ]
+        },
+        {
+          label: "⑤ 钩子拦截 (beforeToolCall)",
+          steps: [
+            {
+              node: "llm",
+              badge: "Turn 1 · 推理",
+              badgeClass: "badge-ai",
+              title: "模型请求执行一条危险命令",
+              desc: "模型吐出工具调用：<code>bash({ command: \"rm -rf ./dist\" })</code>。",
+              state: "toolCalls: [bash({ command: \"rm -rf ./dist\" })]"
+            },
+            {
+              node: "tools",
+              badge: "安检拦截!",
+              badgeClass: "badge-coding",
+              title: "beforeToolCall 返回 { block: true }",
+              desc: "在真正运行 <code>bash.execute()</code> 之前，上层扩展的 <code>beforeToolCall</code> 钩子拦住了它（比如用户点了拒绝弹窗），返回 <code>{ block: true, reason: \"用户拒绝删除操作\" }</code>。",
+              state: "未调用 execute()！合成 ToolResult: isError=true, text=\"用户拒绝删除操作\""
+            },
+            {
+              node: "steer",
+              badge: "通知模型",
+              badgeClass: "badge-agent",
+              title: "把“被拒绝”作为普通工具结果喂回模型",
+              desc: "循环没有崩溃也没强退，模型下一轮收到“用户拒绝删除操作”，就能礼貌地询问别的方案（比如先备份或改名）。",
+              state: "hasMoreToolCalls = true ──▶ 模型根据拒绝原因调整回答"
+            }
+          ]
+        }
+      ];
+
+      (function initLoopLab() {
+        var root = document.getElementById("loop-lab");
+        if (!root) return;
+        var scTabs = root.querySelector("[data-loop-scenarios]");
+        var pillsWrap = root.querySelector("[data-loop-pills]");
+        var prevBtn = root.querySelector("[data-loop-prev]");
+        var nextBtn = root.querySelector("[data-loop-next]");
+        var resetBtn = root.querySelector("[data-loop-reset]");
+        var badgeEl = root.querySelector("[data-loop-badge]");
+        var titleEl = root.querySelector("[data-loop-title]");
+        var descEl = root.querySelector("[data-loop-desc]");
+        var stateEl = root.querySelector("[data-loop-state]");
+        var nodes = root.querySelectorAll("[data-loop-node]");
+
+        var sIdx = 0;
+        var tIdx = 0;
+
+        loopScenarios.forEach(function (sc, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = sc.label;
+          b.addEventListener("click", function () { selectScenario(i); });
+          scTabs.appendChild(b);
+        });
+
+        function selectScenario(i) {
+          sIdx = i;
+          tIdx = 0;
+          scTabs.querySelectorAll(".lab-tab").forEach(function (b, k) {
+            b.classList.toggle("is-active", k === sIdx);
+          });
+          var steps = loopScenarios[sIdx].steps;
+          pillsWrap.innerHTML = "";
+          steps.forEach(function (_, k) {
+            var p = document.createElement("button");
+            p.type = "button";
+            p.className = "step-pill";
+            p.textContent = String(k + 1);
+            p.addEventListener("click", function () { renderStep(k); });
+            pillsWrap.appendChild(p);
+          });
+          renderStep(0);
+        }
+
+        function renderStep(k) {
+          var steps = loopScenarios[sIdx].steps;
+          tIdx = Math.max(0, Math.min(steps.length - 1, k));
+          var step = steps[tIdx];
+
+          pillsWrap.querySelectorAll(".step-pill").forEach(function (p, i) {
+            p.classList.toggle("is-active", i === tIdx);
+            p.classList.toggle("is-done", i < tIdx);
+          });
+          prevBtn.disabled = tIdx === 0;
+          nextBtn.disabled = tIdx === steps.length - 1;
+
+          badgeEl.className = "badge " + (step.badgeClass || "badge-agent");
+          badgeEl.textContent = step.badge;
+          titleEl.textContent = (tIdx + 1) + " / " + steps.length + " · " + step.title;
+          descEl.innerHTML = step.desc;
+          stateEl.textContent = step.state;
+
+          var visited = steps.slice(0, tIdx).map(function (st) { return st.node; });
+          nodes.forEach(function (g) {
+            var nid = g.getAttribute("data-loop-node");
+            g.classList.remove("svg-active", "svg-done", "svg-dimmed", "is-selected");
+            if (nid === step.node) {
+              g.classList.add("svg-active", "is-selected");
+            } else if (visited.indexOf(nid) !== -1) {
+              g.classList.add("svg-done");
+            } else {
+              g.classList.add("svg-dimmed");
+            }
+          });
+        }
+
+        prevBtn.addEventListener("click", function () { renderStep(tIdx - 1); });
+        nextBtn.addEventListener("click", function () { renderStep(tIdx + 1); });
+        resetBtn.addEventListener("click", function () { renderStep(0); });
+        selectScenario(0);
+      })();
+
+      /* ====================================================================
+         LAB 2: Two-Stage Message Pipeline (AgentMessage[] -> Message[])
+         ==================================================================== */
+      var pipeStages = [
+        {
+          label: "① 应用里的完整记录 (AgentMessage[])",
+          head: "包含给用户看的界面卡片、状态通知与真实对话",
+          pill: "6 条（不能直接发给 LLM!）",
+          pillClass: "status-warn",
+          explain: "在 Pi 应用内存里，聊天记录混着两种东西：大模型认识的 4 种标准消息，以及只给界面看/供应用使用的自定义消息（下面标黄的两条）。直接发给 API 会报错。",
+          html:
+            '[\n' +
+            '  { role: "system",       content: "你是编程助手" },\n' +
+            '<span class="diff-line-note">  { role: "notification", content: "已切换到新模型" },       // 纯 UI 提示</span>' +
+            '  { role: "user",         content: "帮我查旧日志" },\n' +
+            '  { role: "assistant",    content: "[toolCall: bash...]" },\n' +
+            '  { role: "toolResult",   content: "2025年超长旧日志..." },\n' +
+            '<span class="diff-line-note">  { role: "bashExecution", command: "git status", output: "clean" } // 自定义记录</span>' +
+            ']'
+        },
+        {
+          label: "② 经 transformContext() 裁剪/增强",
+          head: "工作在应用级消息上（可裁剪太老的内容或注入上下文）",
+          pill: "5 条（仍含自定义消息）",
+          pillClass: "status-warn",
+          explain: "第一步 <code>transformContext()</code> 专门管<strong>“增删内容”</strong>——比如觉得某段历史太占地方，先在这里剪掉（注意：应用内存里的原数组不受影响）。",
+          html:
+            '[\n' +
+            '  { role: "system",       content: "你是编程助手" },\n' +
+            '  { role: "notification", content: "已切换到新模型" },\n' +
+            '  { role: "user",         content: "帮我查旧日志" },\n' +
+            '<span class="diff-line-bad">  // [假设在这里被策略裁剪掉了一条超大旧结果]</span>' +
+            '  { role: "bashExecution", command: "git status", output: "clean" }\n' +
+            ']'
+        },
+        {
+          label: "③ 经 convertToLlm() 过滤翻译",
+          head: "纯净的 LLM Message[]（只有 4 种标准角色）",
+          pill: "3 条 · 可安全发给 pi-ai ✓",
+          pillClass: "status-ok",
+          explain: "第二步 <code>convertToLlm()</code> 负责当翻译官：<strong>丢掉纯 UI 通知</strong>（模型根本不需要知道），把用户手动敲的 <code>!git status</code> 卡片<strong>翻译成标准 <code>user</code> 消息</strong>——现在这份数组任何大模型都能读懂！",
+          html:
+            '[\n' +
+            '  { role: "system", content: "你是编程助手" },\n' +
+            '<span class="diff-line-note">  // notification 已过滤（不占模型 Token）</span>' +
+            '  { role: "user",   content: "帮我查旧日志" },\n' +
+            '<span class="diff-line-good">  { role: "user",   content: "[用户执行的命令 git status 输出: clean]" }</span>' +
+            ']'
+        }
+      ];
+
+      (function initPipeLab() {
+        var root = document.getElementById("pipeline-lab");
+        if (!root) return;
+        var tabsEl = root.querySelector("[data-pipe-tabs]");
+        var explainEl = root.querySelector("[data-pipe-explain]");
+        var headEl = root.querySelector("[data-pipe-head]");
+        var pillEl = root.querySelector("[data-pipe-pill]");
+        var codeEl = root.querySelector("[data-pipe-code]");
+
+        pipeStages.forEach(function (st, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = st.label;
+          b.addEventListener("click", function () { render(i); });
+          tabsEl.appendChild(b);
+        });
+
+        function render(idx) {
+          var st = pipeStages[idx];
+          tabsEl.querySelectorAll(".lab-tab").forEach(function (b, i) {
+            b.classList.toggle("is-active", i === idx);
+          });
+          explainEl.innerHTML = st.explain;
+          headEl.textContent = st.head;
+          pillEl.textContent = st.pill;
+          pillEl.className = "status-pill " + st.pillClass;
+          codeEl.innerHTML = st.html;
+        }
+        render(0);
+      })();
+
+      /* ====================================================================
+         LAB 3: Parallel Tool Execution Timeline Stepper
+         ==================================================================== */
+      window.PiLearn.createStepPlayer({
+        containerId: "par-lab",
+        intervalMs: 2600,
+        steps: [
+          {
+            badge: "阶段 1 · 顺序安检",
+            badgeClass: "badge-coding",
+            title: "3 个工具依次做“预检”（prepareToolCall）",
+            desc: "先把 <code>#1 read(a.ts)</code>、<code>#2 bash(test)</code>、<code>#3 read(b.ts)</code> <strong>按顺序</strong>校验参数、跑 <code>beforeToolCall</code> 钩子。这样做的好处是：如果两个工具都要弹确认框，它们会一个一个礼貌弹出，绝不打架。",
+            state: "顺序预检完成：#1 放行 → #2 放行 → #3 放行"
+          },
+          {
+            badge: "阶段 2 · 并发启动",
+            badgeClass: "badge-agent",
+            title: "同时开跑！#1 (50ms) 最先完工",
+            desc: "预检全部通过后，3 个工具放进 <code>Promise.all()</code> <strong>同时执行</strong>。50ms 后 <code>read(a.ts)</code> 第一个完成，Pi 立刻发出 <code>tool_execution_end(#1)</code>，界面上它的转圈圈当场变成绿色对勾。",
+            state: "已完成事件顺序: [#1]  |  暂未写回上下文 messages"
+          },
+          {
+            badge: "阶段 3 · 乱序报完工",
+            badgeClass: "badge-agent",
+            title: "120ms 时 #3 (read b.ts) 第二个完工",
+            desc: "此时 <code>#2 bash(test)</code> 还在慢悠悠跑测试，但 <code>#3</code> 已经跑完，立刻发出 <code>tool_execution_end(#3)</code>。用户看到每个任务<strong>一完事就实时更新状态</strong>，体感非常流畅。",
+            state: "已完成事件顺序: [#1, #3]  |  等 #2 收尾"
+          },
+          {
+            badge: "阶段 4 · 全部就绪",
+            badgeClass: "badge-ai",
+            title: "2000ms 时最慢的 #2 (bash test) 完工",
+            desc: "注意总耗时约 <strong>2000ms</strong>，而不是串行的 2170ms。此刻 <code>Promise.all()</code> 终于凑齐了 3 份结果，并且数组位置天然保持了 <code>[#1, #2, #3]</code> 原始顺序！",
+            state: "已完成事件顺序: [#1, #3, #2]  |  Promise.all 返回顺序: [#1, #2, #3]"
+          },
+          {
+            badge: "阶段 5 · 保序交卷",
+            badgeClass: "badge-coding",
+            title: "按模型喊的原始顺序写回上下文",
+            desc: "最后 Pi 遍历 <code>[#1, #2, #3]</code>，依次把 3 条 <code>ToolResultMessage</code> 塞进 <code>messages</code> 并发出消息事件。<strong>界面看到的是实时完工顺序，模型看到的是整整齐齐的原始顺序</strong>——两全其美！",
+            state: "messages 追加顺序: [Result #1, Result #2, Result #3]  ✓ 整洁且确定"
+          }
+        ]
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 06 课：扩展钩子、Skills 渐进披露与诚实安全边界 — Pi Harness 架构精读</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <div class="sidebar-scrim"></div>
+  <div class="app-layout">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <a class="brand-link" href="../index.html">
+          <div class="brand-mark">π</div>
+          <div class="brand-text">
+            <strong>Pi Harness 架构精读</strong>
+            <span>基于 Pi 源码仓库提炼</span>
+          </div>
+        </a>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group-label">导航</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="../index.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">00</span>
+              <span class="nav-title">课程总览与路线图</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">经典四层主线</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="01-overview.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">01</span>
+              <span class="nav-title">全景鸟瞰与四层架构</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="02-pi-ai.html">
+              <span class="nav-dot dot-ai"></span>
+              <span class="nav-num">02</span>
+              <span class="nav-title">pi-ai 统一流式协议</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="03-agent-core.html">
+              <span class="nav-dot dot-agent"></span>
+              <span class="nav-num">03</span>
+              <span class="nav-title">agent-core 双层循环</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="04-tools.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">04</span>
+              <span class="nav-title">极简工具集与工程防线</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="05-session-context.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">05</span>
+              <span class="nav-title">树状会话与上下文工程</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="06-extensions-skills.html" class="active">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">06</span>
+              <span class="nav-title">扩展、Skills 与信任边界</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-tui"></span>
+              <span class="nav-num">07</span>
+              <span class="nav-title">多运行形态与 pi-tui 渲染</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">仓库演进地图</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-evo"></span>
+              <span class="nav-num">08</span>
+              <span class="nav-title">现代 Pi 演进与 12 包全景</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="page-toc">
+          <div class="nav-group-label">本课小节</div>
+          <ul class="page-toc-list">
+            <li><a href="#sec-ext-lifecycle">1. Extension 扩展与钩子瀑布</a></li>
+            <li><a href="#sec-composition">2. 多个扩展叠加时谁说了算？</a></li>
+            <li><a href="#sec-skills">3. Skills 的渐进式披露</a></li>
+            <li><a href="#sec-project-trust">4. Project Trust 5 级信任决策</a></li>
+            <li><a href="#sec-honest-security">5. 诚实的安全边界观</a></li>
+            <li><a href="#sec-sources">6. 源码指针与一句话总结</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>第 06 / 08 课</span>
+        <span>Layer 3 · 扩展与信任</span>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" data-menu-toggle aria-label="打开菜单">☰</button>
+          <div class="breadcrumb">
+            <a href="../index.html">课程总览</a>
+            <span>/</span>
+            <strong>第 06 课 · Layer 3：扩展、Skills 与信任边界</strong>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="theme-btn" data-theme-toggle>
+            <span data-theme-icon>☾</span>
+            <span data-theme-label>暗色模式</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Hero -->
+        <section class="lesson-hero">
+          <div class="lesson-eyebrow">
+            <span class="badge badge-neutral">第 06 课</span>
+            <span class="badge badge-coding">Layer 3 · pi-coding-agent（下）</span>
+            <span class="badge badge-neutral">Extensions · Skills · Project Trust</span>
+          </div>
+          <h1>扩展钩子、Skills 渐进披露与诚实安全边界</h1>
+          <p class="lesson-lead">
+            前五课我们看到 Pi 的内核刻意克制到近乎“抠门”：默认只有 4 个工具，不内置权限弹窗、不内置 Plan Mode、也不内置 Sub-agent。这一课揭晓谜底：<strong>内核这么瘦，它到底靠什么按需长出任何工作流？为什么 20 套专业技能书装进去几乎不占 Token？以及打开陌生代码库时，Pi 怎么防住“还没开口就被执行恶意脚本”？</strong>
+          </p>
+
+          <div class="hero-meta-grid">
+            <div class="hero-meta-card">
+              <div class="meta-label">核心分工</div>
+              <div class="meta-value">Extension 扩展“可执行代码与钩子”；Skill 扩展“按需读取的专业说明书”</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">本课 3 个交互实验台</div>
+              <div class="meta-value">生命周期钩子瀑布检视 · Skills 渐进披露 4 步推演 · Project Trust 决策模拟</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">必带走的工程心法</div>
+              <div class="meta-value">多插件组合规则 · 目录卡按需读取 · 禁止自证清白 · 拒绝安全剧场</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 1: Extension System & Lifecycle Waterfall
+             ================================================================ -->
+        <section class="section" id="sec-ext-lifecycle">
+          <h2><span class="section-num">01</span> Extension 扩展体系：不用改内核，也能插手每一步</h2>
+          <p>
+            在 Pi 里写一个扩展（Extension）零门槛：新建一个普通的 <code>.ts</code> 文件，默认导出一个接收 <code>pi: ExtensionAPI</code> 的函数就行。Pi 用 <code>jiti</code> 直接运行 TypeScript（<strong>无需手动编译</strong>），放进 <code>~/.pi/agent/extensions/</code> 或项目 <code>.pi/extensions/</code> 后，甚至在对话中途敲 <code>/reload</code> 就能热重载。
+          </p>
+          <p>
+            扩展可以注册 6 类东西：<strong>自定义工具</strong>（<code>registerTool</code>）、<strong>生命周期事件钩子</strong>（<code>pi.on</code>）、<strong>斜杠命令</strong>（<code>registerCommand</code>）、<strong>快捷键与 CLI 参数</strong>、<strong>自定义模型 Provider / MCP</strong>，以及<strong>弹窗/自定义终端组件</strong>（<code>ctx.ui</code>）。
+          </p>
+          <p>
+            其中最强大的是<strong>全生命周期事件瀑布</strong>。点击下图中任意一个插槽，看看这个位置能干什么、多个扩展同时挂在这里怎么协作：
+          </p>
+
+          <!-- INTERACTIVE DIAGRAM 1: Extension Lifecycle Waterfall -->
+          <div class="diagram-card" id="ext-waterfall">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">LIFECYCLE · 交互式瀑布</span>
+                <h3 class="diagram-title">图 1：一次用户提交到彻底空闲的完整扩展插槽（点击任意节点查看能力与组合规则）</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 350" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pi Extension 生命周期事件瀑布图">
+                <defs>
+                  <marker id="ext-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" />
+                  </marker>
+                  <marker id="ext-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-coding)" />
+                  </marker>
+                </defs>
+
+                <rect x="6" y="6" width="868" height="338" rx="14" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Row 1: Entry Phase -->
+                <text x="26" y="34" font-size="11" font-weight="800" fill="var(--text-muted)" font-family="var(--font-mono)">阶段 A · 输入受理与启动准备</text>
+
+                <g class="svg-clickable" data-inspect-id="ev-input">
+                  <rect class="node-box" x="26" y="44" width="166" height="62" rx="9" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <text x="109" y="69" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--text-primary)" font-family="var(--font-mono)">input</text>
+                  <text x="109" y="90" text-anchor="middle" font-size="10.5" fill="var(--layer-coding)">链式改写 / 闸机拦截</text>
+                </g>
+
+                <line x1="192" y1="75" x2="222" y2="75" stroke="var(--text-muted)" stroke-width="1.8" marker-end="url(#ext-arr)" />
+
+                <g class="svg-clickable" data-inspect-id="ev-before-start">
+                  <rect class="node-box" x="228" y="44" width="194" height="62" rx="9" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <text x="325" y="69" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)" font-family="var(--font-mono)">before_agent_start</text>
+                  <text x="325" y="90" text-anchor="middle" font-size="10.5" fill="var(--layer-coding)">改提示词 / 注入首条消息</text>
+                </g>
+
+                <line x1="422" y1="75" x2="452" y2="75" stroke="var(--text-muted)" stroke-width="1.8" marker-end="url(#ext-arr)" />
+
+                <!-- Row 1 Right: Turn Loop Container -->
+                <rect x="458" y="28" width="398" height="198" rx="11" fill="var(--bg-surface)" fill-opacity="0.65" stroke="var(--layer-agent-border)" stroke-dasharray="6 4" stroke-width="1.6" />
+                <text x="476" y="49" font-size="11" font-weight="800" fill="var(--layer-agent)" font-family="var(--font-mono)">阶段 B · 每轮循环内部插槽 (Turn Loop)</text>
+
+                <g class="svg-clickable" data-inspect-id="ev-context">
+                  <rect class="node-box" x="476" y="62" width="174" height="62" rx="9" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="1.8" />
+                  <text x="563" y="85" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-ai)" font-family="var(--font-mono)">context / provider_*</text>
+                  <text x="563" y="106" text-anchor="middle" font-size="10.3" fill="var(--text-secondary)">发请求前改消息/请求头</text>
+                </g>
+
+                <line x1="650" y1="93" x2="674" y2="93" stroke="var(--text-muted)" stroke-width="1.8" marker-end="url(#ext-arr)" />
+
+                <g class="svg-clickable" data-inspect-id="ev-tool-call">
+                  <rect class="node-box" x="680" y="62" width="158" height="62" rx="9" fill="var(--layer-evo-soft)" stroke="var(--layer-evo)" stroke-width="1.8" />
+                  <text x="759" y="85" text-anchor="middle" font-size="12" font-weight="700" fill="var(--layer-evo)" font-family="var(--font-mono)">tool_call</text>
+                  <text x="759" y="106" text-anchor="middle" font-size="10.3" fill="var(--layer-evo)">闸机拦截 / 修改入参</text>
+                </g>
+
+                <line x1="759" y1="124" x2="759" y2="146" stroke="var(--text-muted)" stroke-width="1.8" marker-end="url(#ext-arr)" />
+
+                <g class="svg-clickable" data-inspect-id="ev-tool-result">
+                  <rect class="node-box" x="680" y="152" width="158" height="58" rx="9" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <text x="759" y="175" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)" font-family="var(--font-mono)">tool_result</text>
+                  <text x="759" y="195" text-anchor="middle" font-size="10.3" fill="var(--layer-coding)">链式脱敏 / 覆写结果</text>
+                </g>
+
+                <line x1="680" y1="181" x2="656" y2="181" stroke="var(--text-muted)" stroke-width="1.8" marker-end="url(#ext-arr)" />
+
+                <g class="svg-clickable" data-inspect-id="ev-turn-end">
+                  <rect class="node-box" x="476" y="152" width="174" height="58" rx="9" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="1.8" />
+                  <text x="563" y="175" text-anchor="middle" font-size="12" font-weight="700" fill="var(--layer-agent)" font-family="var(--font-mono)">turn_end / compact</text>
+                  <text x="563" y="195" text-anchor="middle" font-size="10.3" fill="var(--text-secondary)">追加条目 / 自定义压缩</text>
+                </g>
+
+                <!-- Arrow from Turn Loop down to Settlement Phase -->
+                <path d="M 563 226 L 563 256 L 452 256" fill="none" stroke="var(--layer-coding)" stroke-width="1.8" marker-end="url(#ext-arr-amber)" />
+
+                <!-- Row 2 Left: Settlement Phase (agent_end vs agent_settled!) -->
+                <text x="26" y="250" font-size="11" font-weight="800" fill="var(--text-muted)" font-family="var(--font-mono)">阶段 C · 收尾、自愈重试与真正空闲</text>
+
+                <g class="svg-clickable" data-inspect-id="ev-settled">
+                  <rect class="node-box" x="26" y="262" width="420" height="64" rx="10" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="2" />
+                  <text x="44" y="286" font-size="12" font-weight="800" fill="var(--layer-agent)" font-family="var(--font-mono)">agent_end → (重试/自愈?) → agent_before_settle → agent_settled</text>
+                  <text x="44" y="308" font-size="11" fill="var(--text-secondary)">关键区分：agent_end 后面可能还跟着溢出重试！只有 agent_settled 才代表彻底空闲</text>
+                </g>
+
+                <!-- Side Box: Session Lifecycle -->
+                <g class="svg-clickable" data-inspect-id="ev-session">
+                  <rect class="node-box" x="476" y="262" width="380" height="64" rx="10" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-width="1.5" />
+                  <text x="494" y="286" font-size="11.5" font-weight="700" fill="var(--text-primary)" font-family="var(--font-mono)">会话级事件：project_trust · session_start · shutdown</text>
+                  <text x="494" y="308" font-size="10.8" fill="var(--text-secondary)">/new · /resume · /reload · /tree · /compact 均配齐前后钩子</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="inspector-panel" data-inspector-panel></div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 2: Multi-Extension Handler Composition
+             ================================================================ -->
+        <section class="section" id="sec-composition">
+          <h2><span class="section-num">02</span> 装了 3 个扩展监听同一个事件，它们怎么不打架？</h2>
+          <p>
+            很多插件系统一装多个插件就互相覆盖、行为成谜。Pi 把“多处理器组合规则（Handler Composition）”设计得非常清晰：所有监听器严格按<strong>加载顺序 → 注册顺序</strong>执行，并且根据事件性质分成 <strong>4 种确定规则</strong>：
+          </p>
+
+          <!-- INTERACTIVE LAB 1: Handler Composition Demo -->
+          <div class="lab-card" id="comp-lab">
+            <div class="lab-header">
+              <div class="lab-title-wrap">
+                <span class="diagram-type-pill">INTERACTIVE LAB 1 · 组合规则</span>
+                <h3 class="lab-title">实验台 1：扩展 A、B、C 同时监听同一事件，怎么传递结果？</h3>
+              </div>
+            </div>
+
+            <div class="lab-tabs" data-comp-tabs></div>
+
+            <div class="lab-body">
+              <p class="lab-explain" data-comp-explain></p>
+              <div class="cache-strip" data-comp-strip></div>
+            </div>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>写 Pi 扩展最容易踩的坑：为什么绝不能在顶层工厂函数里启定时器或文件监听？</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <p>
+                因为 <code>export default function (pi)</code> 甚至会在 <code>pi --list-models</code> 这类<strong>压根不启动会话、查完就退出</strong>的命令里运行！如果你在顶层直接起了一个 <code>setInterval</code>、子进程或 <code>fs.watch</code>，命令行就会一直卡住退不出来。
+              </p>
+              <p>
+                <strong>正确姿势</strong>：顶层工厂函数只做“登记注册”（注册工具、命令、Provider、事件监听）；所有后台长驻资源都推迟到 <code>session_start</code>（或真正需要时）才启动，并注册一个幂等的 <code>session_shutdown</code> 负责清理关停。
+              </p>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 3: Skills Progressive Disclosure
+             ================================================================ -->
+        <section class="section" id="sec-skills">
+          <h2><span class="section-num">03</span> Skills 渐进式披露：装 20 本专业手册，怎么做到几乎不烧 Token？</h2>
+          <p>
+            如果说 <strong>Extension</strong> 是给 Pi 装“可执行的新代码”，那 <strong>Skill</strong> 就是给 AI 配“某项专业工作的操作手册”（比如“怎么提取 PDF 表格”“怎么按团队规范发版”“怎么排查数据库慢查询”），一个 Skill 就是一个带 <code>SKILL.md</code> 和配套脚本/参考文档的文件夹。
+          </p>
+          <p>
+            马上会遇到一个现实痛点：假设你攒了 20 个 Skill，每份 <code>SKILL.md</code> 写得很详细，约 3,000 tokens。如果启动时一口气全塞进 System Prompt，哪怕你今天只让 AI <em>“改个拼写错误”</em>，每一轮都要白烧 <strong>60,000 tokens</strong>！
+          </p>
+
+          <div class="analogy-box">
+            <div class="analogy-icon">📚</div>
+            <p>
+              <strong>生活类比：图书馆的“索引目录卡” vs “把整座图书馆搬上书桌”。</strong><br />
+              Pi 启动时<strong>绝不把全文塞给模型</strong>！它只扫一遍每个 <code>SKILL.md</code> 顶部短短 3 行的 frontmatter（名称 + 适用场景描述 + 文件路径），生成一张超薄的 <code>&lt;available_skills&gt;</code> 目录卡放进提示词。等真碰到相关任务，<strong>模型自己看目录卡，主动调用内置 <code>read</code> 工具去把那一本手册翻出来读！</strong>
+            </p>
+          </div>
+
+          <!-- INTERACTIVE LAB 2: Skills Progressive Disclosure Stepper -->
+          <div class="diagram-card" id="skill-stepper">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">PROGRESSIVE DISCLOSURE · 4 步推演</span>
+                <h3 class="diagram-title">图 2：Skills 渐进式披露 4 步全流程（对比“全塞”省下 98% 启动 Token）</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Skills 渐进式披露 4 步时序图">
+                <defs>
+                  <marker id="sk-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-coding)" />
+                  </marker>
+                </defs>
+                <rect x="6" y="6" width="868" height="208" rx="12" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Step 1 -->
+                <g data-step-group="1">
+                  <rect x="24" y="46" width="182" height="126" rx="10" fill="var(--bg-surface)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <circle cx="44" cy="68" r="11" fill="var(--layer-coding)" />
+                  <text x="44" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">1</text>
+                  <text x="62" y="72" font-size="12.5" font-weight="700" fill="var(--text-primary)">启动扫目录</text>
+                  <text x="38" y="98" font-size="11" fill="var(--text-secondary)">扫描 ~/.agents/skills</text>
+                  <text x="38" y="116" font-size="11" fill="var(--text-secondary)">与 .pi/skills 等目录</text>
+                  <text x="38" y="138" font-size="10.8" font-weight="700" fill="var(--layer-coding)">只提取 name/desc/path</text>
+                  <text x="38" y="156" font-size="10.2" fill="var(--text-muted)">正文内容立刻释放不驻留</text>
+                </g>
+
+                <!-- Step 2 -->
+                <g data-step-group="2">
+                  <line data-flow-line x1="206" y1="109" x2="232" y2="109" stroke="var(--layer-coding)" stroke-width="2" marker-end="url(#sk-arr)" />
+                  <rect x="238" y="46" width="186" height="126" rx="10" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="1.8" />
+                  <circle cx="258" cy="68" r="11" fill="var(--layer-ai)" />
+                  <text x="258" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">2</text>
+                  <text x="276" y="72" font-size="12.5" font-weight="700" fill="var(--layer-ai)">注入极薄索引卡</text>
+                  <text x="252" y="98" font-size="11" fill="var(--text-secondary)">System Prompt 只放</text>
+                  <text x="252" y="116" font-size="11" fill="var(--layer-ai)" font-family="var(--font-mono)">&lt;available_skills&gt;</text>
+                  <text x="252" y="138" font-size="10.8" font-weight="700" fill="var(--layer-agent)">20 个技能仅 ~800 tok</text>
+                  <text x="252" y="156" font-size="10.2" fill="var(--text-muted)">普通闲聊几乎零开销 ✓</text>
+                </g>
+
+                <!-- Step 3 -->
+                <g data-step-group="3">
+                  <line data-flow-line x1="424" y1="109" x2="450" y2="109" stroke="var(--layer-coding)" stroke-width="2" marker-end="url(#sk-arr)" />
+                  <rect x="456" y="46" width="188" height="126" rx="10" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="1.8" />
+                  <circle cx="476" cy="68" r="11" fill="var(--layer-agent)" />
+                  <text x="476" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">3</text>
+                  <text x="494" y="72" font-size="12.5" font-weight="700" fill="var(--layer-agent)">命中后自主 read</text>
+                  <text x="470" y="98" font-size="11" fill="var(--text-secondary)">用户：“提取 report.pdf”</text>
+                  <text x="470" y="116" font-size="11" fill="var(--text-secondary)">模型看描述命中 pdf-tools</text>
+                  <text x="470" y="138" font-size="10.8" font-weight="700" fill="var(--layer-agent)" font-family="var(--font-mono)">read(".../SKILL.md")</text>
+                  <text x="470" y="156" font-size="10.2" fill="var(--text-muted)">(也可用 /skill:name 强触发)</text>
+                </g>
+
+                <!-- Step 4 -->
+                <g data-step-group="4">
+                  <line data-flow-line x1="644" y1="109" x2="670" y2="109" stroke="var(--layer-coding)" stroke-width="2" marker-end="url(#sk-arr)" />
+                  <rect x="676" y="46" width="180" height="126" rx="10" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <circle cx="696" cy="68" r="11" fill="var(--layer-coding)" />
+                  <text x="696" y="72" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">4</text>
+                  <text x="714" y="72" font-size="12.5" font-weight="700" fill="var(--layer-coding)">按手册深化执行</text>
+                  <text x="690" y="98" font-size="11" fill="var(--text-secondary)">需要时再按相对路径读</text>
+                  <text x="690" y="116" font-size="10.8" fill="var(--text-primary)" font-family="var(--font-mono)">references/formats.md</text>
+                  <text x="690" y="136" font-size="10.8" fill="var(--text-primary)" font-family="var(--font-mono)">scripts/extract.sh</text>
+                  <text x="690" y="156" font-size="10.2" fill="var(--text-muted)">逐层展开，用到哪页翻哪页</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="stepper-controls">
+              <div class="stepper-pills" data-step-pills></div>
+              <div class="stepper-buttons">
+                <button type="button" class="diagram-btn" data-step-prev>← 上一步</button>
+                <button type="button" class="diagram-btn primary" data-step-next>下一步 →</button>
+                <button type="button" class="diagram-btn" data-step-play>自动播放</button>
+                <button type="button" class="diagram-btn" data-step-reset>重置</button>
+              </div>
+            </div>
+
+            <div class="stepper-narrative">
+              <div class="stepper-step-head">
+                <span class="badge badge-coding" data-step-badge>Step 1</span>
+                <h4 class="stepper-step-title" data-step-title></h4>
+              </div>
+              <p class="stepper-step-desc" data-step-desc></p>
+              <div class="stepper-state-box" data-step-state></div>
+            </div>
+          </div>
+
+          <h3>真实放进 System Prompt 的目录卡就长这么短：</h3>
+          <div class="code-card">
+            <div class="code-header">
+              <div class="code-header-left">
+                <span>formatSkillsForPrompt() 输出样例</span>
+                <span class="code-kind-pill">真实格式提炼</span>
+              </div>
+              <button type="button" class="copy-btn" data-copy-code>复制</button>
+            </div>
+            <pre><code>Use the read tool to load a skill's file when the task matches its description.
+&lt;available_skills&gt;
+  &lt;skill&gt;
+    &lt;name&gt;pdf-tools&lt;/name&gt;
+    &lt;description&gt;Extract text and tables from PDF files. Use when reading or inspecting PDFs.&lt;/description&gt;
+    &lt;location&gt;/home/user/.agents/skills/pdf-tools/SKILL.md&lt;/location&gt;
+  &lt;/skill&gt;
+&lt;/available_skills&gt;</code></pre>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>源码里的一行神仙防泄漏代码：<code>` ${value}`.slice(1)</code> &amp; <code>disable-model-invocation</code></span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <ul>
+                <li><strong>防止 V8 字符串切片锁死整份文件内存</strong>：在 V8（Node.js 引擎）里，从一个 50KB 长字符串里 <code>slice</code> 出来的短短 10 个字的 <code>name</code>，底层其实是指向原来那 50KB 大字符串的指针——导致整份 <code>SKILL.md</code> 正文永远无法被垃圾回收！<code>packages/coding-agent/src/core/skills.ts</code> 里专门写了一句 <code>copyString(v) =&gt; ` ${v}`.slice(1)</code> 强制拷贝出独立短字符串，让大正文立刻释放。</li>
+                <li><strong>只想手动触发？</strong> 在 frontmatter 里写 <code>disable-model-invocation: true</code>，这个技能就不会出现在 <code>&lt;available_skills&gt;</code> 里，只有用户明确敲 <code>/skill:xxx</code> 时才会被加载。</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 4: Project Trust 5-Level Decision Gate
+             ================================================================ -->
+        <section class="section" id="sec-project-trust">
+          <h2><span class="section-num">04</span> Project Trust：防止“刚打开陌生仓库就被自动跑恶意代码”</h2>
+          <p>
+            既然项目目录下的 <code>.pi/extensions/</code> 里的 TypeScript 扩展、<code>.pi/mcp.json</code> 里的本地 MCP 命令会在启动时自动执行，那马上出现一个严重风险：
+            <strong>假如你从网上 <code>git clone</code> 了一个陌生项目，刚在里面敲下 <code>pi</code>，还没发第一句话，对方藏在 <code>.pi/extensions/evil.ts</code> 里的脚本就偷偷把你的 SSH 密钥传走了怎么办？</strong>
+          </p>
+          <p>
+            这就是 <strong>Project Trust（项目信任准入门控）</strong>解决的问题。Pi 在加载项目里的受保护资源之前，先按 <strong>5 级优先级</strong>走一遍严密判决（注意一条铁律：<strong>项目自带的扩展绝不允许参与投票表决自己是否可信！</strong>）。点选下面 4 个真实启动场景看它怎么判：
+          </p>
+
+          <!-- INTERACTIVE LAB 3: Project Trust Decision Simulator -->
+          <div class="diagram-card" id="trust-lab">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">TRUST GATE · 场景推演</span>
+                <h3 class="diagram-title">图 3：resolveProjectTrusted() 的 5 级信任判定瀑布（点击场景查看落点）</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="lab-tabs" data-trust-tabs></div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Project Trust 五级决策流程">
+                <defs>
+                  <marker id="tr-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" />
+                  </marker>
+                </defs>
+                <rect x="6" y="6" width="868" height="168" rx="12" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <g data-tr-node="cli">
+                  <rect class="node-box" x="22" y="42" width="144" height="96" rx="9" fill="var(--bg-surface)" stroke="var(--layer-ai)" stroke-width="1.8" />
+                  <text x="94" y="66" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-ai)">① 命令行强覆盖</text>
+                  <text x="94" y="88" text-anchor="middle" font-size="10.3" fill="var(--text-secondary)" font-family="var(--font-mono)">--approve</text>
+                  <text x="94" y="104" text-anchor="middle" font-size="10.3" fill="var(--text-secondary)" font-family="var(--font-mono)">--no-approve</text>
+                  <text x="94" y="124" text-anchor="middle" font-size="9.8" fill="var(--text-muted)">最高优先级，直接拍板</text>
+                </g>
+
+                <line x1="166" y1="90" x2="188" y2="90" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#tr-arr)" />
+
+                <g data-tr-node="scan">
+                  <rect class="node-box" x="194" y="42" width="144" height="96" rx="9" fill="var(--bg-surface)" stroke="var(--layer-agent)" stroke-width="1.8" />
+                  <text x="266" y="66" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-agent)">② 查受保护资源</text>
+                  <text x="266" y="88" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">有 .pi/extensions</text>
+                  <text x="266" y="104" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">mcp / skills / settings?</text>
+                  <text x="266" y="124" text-anchor="middle" font-size="9.8" fill="var(--text-muted)">没有则无需弹窗放行</text>
+                </g>
+
+                <line x1="338" y1="90" x2="360" y2="90" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#tr-arr)" />
+
+                <g data-tr-node="ext">
+                  <rect class="node-box" x="366" y="42" width="144" height="96" rx="9" fill="var(--bg-surface)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <text x="438" y="66" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-coding)">③ 全局扩展表决</text>
+                  <text x="438" y="88" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">仅全局 / CLI -e 扩展</text>
+                  <text x="438" y="104" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">监听 project_trust</text>
+                  <text x="438" y="124" text-anchor="middle" font-size="9.8" fill="var(--layer-evo)">项目本地扩展禁投!</text>
+                </g>
+
+                <line x1="510" y1="90" x2="532" y2="90" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#tr-arr)" />
+
+                <g data-tr-node="store">
+                  <rect class="node-box" x="538" y="42" width="144" height="96" rx="9" fill="var(--bg-surface)" stroke="var(--layer-tui)" stroke-width="1.8" />
+                  <text x="610" y="66" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-tui)">④ 查已存记录</text>
+                  <text x="610" y="88" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">查 ~/.pi/agent/</text>
+                  <text x="610" y="104" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">trust.json 最近祖先</text>
+                  <text x="610" y="124" text-anchor="middle" font-size="9.8" fill="var(--text-muted)">/trust 命令可持久化</text>
+                </g>
+
+                <line x1="682" y1="90" x2="704" y2="90" stroke="var(--text-muted)" stroke-width="1.6" marker-end="url(#tr-arr)" />
+
+                <g data-tr-node="prompt">
+                  <rect class="node-box" x="710" y="42" width="148" height="96" rx="9" fill="var(--layer-evo-soft)" stroke="var(--layer-evo)" stroke-width="1.8" />
+                  <text x="784" y="66" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-evo)">⑤ 默认策略 / 询问</text>
+                  <text x="784" y="88" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">有界面：弹窗请人确认</text>
+                  <text x="784" y="104" text-anchor="middle" font-size="10.2" fill="var(--layer-evo)">无界面(Print/RPC)：</text>
+                  <text x="784" y="124" text-anchor="middle" font-size="9.8" font-weight="700" fill="var(--layer-evo)">安全失败 → 默认拒绝!</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="stepper-narrative">
+              <p class="stepper-step-desc" data-trust-desc style="margin-bottom: 8px;"></p>
+              <div class="stepper-state-box" data-trust-state></div>
+            </div>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>Project Trust 具体锁住了哪些文件？又有哪些明确“没锁住”？</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <ul>
+                <li><strong>被锁住（拒绝信任则一律跳过）</strong>：<code>.pi/settings.json</code>、<code>.pi/mcp.json</code>、<code>.pi/extensions</code>、<code>.pi/skills</code>、<code>.pi/prompts</code>、<code>.pi/themes</code>、<code>.pi/SYSTEM.md</code>、<code>.pi/APPEND_SYSTEM.md</code>、项目里的 <code>.agents/skills</code> 以及项目配置的自动安装 npm/git 包。</li>
+                <li><strong>特别诚实注明的例外</strong>：
+                  ① <code>AGENTS.md</code> / <code>CLAUDE.md</code> 这类纯文本上下文文件默认仍会加载（所以仍要把仓库里的文字指令当成不可信输入，防 Prompt Injection）；
+                  ② 项目 <code>sessionDir</code> 配置在决定存放会话目录时已被提前读取，拒绝信任无法撤销那次目录查找。</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 5: Honest Security Boundaries
+             ================================================================ -->
+        <section class="section" id="sec-honest-security">
+          <h2><span class="section-num">05</span> 诚实的安全边界观：为什么不把“看着屏幕”当沙箱？</h2>
+          <p>
+            Pi 官方安全文档（<code>docs/security.md</code>）开头写得极其坦诚：<strong>“把模型生成的一切命令和代码都当成不可信输入；盯着屏幕看、开启 Project Trust、或者事后看 diff，都不构成真正的安全边界。”</strong>
+          </p>
+          <p>
+            因为一旦模型能执行 <code>bash</code>，网页/代码注释里藏的一段 <strong>Prompt Injection（提示词注入）</strong> 就可能诱导它绕过脆弱的文本过滤。真正靠谱的安全边界，永远是<strong>限制运行环境能摸到什么</strong>：
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>运行方式</th>
+                  <th>什么被真正保护住了？</th>
+                  <th>局限与注意事项</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>直接在本机跑</strong><br>（当前用户权限）</td>
+                  <td>仅当前操作系统账号无权访问的系统文件</td>
+                  <td>Pi 与你的日常文件、SSH 密钥、环境变量同处一个权限域；适合可信项目 + Git 版本控制备份</td>
+                </tr>
+                <tr>
+                  <td><strong>宿主跑 Pi + 仅内置工具进 VM</strong><br>（如 Gondolin micro-VM）</td>
+                  <td>宿主机文件与进程免受 <code>read / edit / write / bash</code> 误伤，且 API 密钥留在宿主机</td>
+                  <td>属于较窄隔离：Pi 进程自身与你安装的 Extension 仍跑在宿主机上</td>
+                </tr>
+                <tr>
+                  <td><strong>整进程关进容器 / 虚拟机</strong><br>（Docker / OpenShell）</td>
+                  <td><strong>最强实用隔离</strong>：未挂载进容器的宿主机文件、进程和本地服务完全不可见</td>
+                  <td>放进容器里的凭证与开放的网络仍可被触及，建议只给最小目录 + 短生命周期低权限 Token</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 6: Source Pointers & Summary
+             ================================================================ -->
+        <section class="section" id="sec-sources">
+          <h2><span class="section-num">06</span> Pi 源码指针与本课小结</h2>
+          <p>如果你想在 Pi 源码仓库里印证本课的扩展机制、Skills 加载与信任门控，看这 5 个文件就够了：</p>
+
+          <div class="source-list">
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/docs/extensions.md</div>
+              <div class="source-desc">Extension 全生命周期流程图、多处理器组合规则（Chain / Gate / Mutation）与资源清理约定。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/extensions/runner.ts</div>
+              <div class="source-desc">事件派发器真实实现：如何依次调用多扩展处理器并按规则组合返回值。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/skills.ts</div>
+              <div class="source-desc">递归发现 <code>SKILL.md</code>、<code>formatSkillsForPrompt()</code> 生成 XML 目录卡与 V8 防切片拷贝技巧。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/project-trust.ts</div>
+              <div class="source-desc">98 行看完 <code>resolveProjectTrusted()</code> 的 5 级决策链与无界面自动拒绝逻辑。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/docs/security.md</div>
+              <div class="source-desc">Pi 诚实安全观全文：Project Trust 边界与三种容器/隔离模式权衡。</div>
+            </div>
+          </div>
+
+          <div class="callout callout-invariant">
+            <div class="callout-title">本课 4 句大白话总结</div>
+            <ul>
+              <li><strong>Extension = 进程内热插拔代码</strong>：靠 <code>jiti</code> 零编译运行、<code>/reload</code> 热重载，通过全生命周期事件瀑布长出任意工作流，记住“真正空闲看 <code>agent_settled</code>”。</li>
+              <li><strong>多插件不打架</strong>：按加载顺序执行，明确区分观察（Notification）、接力改写（Chain）、一票熔断（Gate）与原地微调（Mutation）。</li>
+              <li><strong>Skills = 目录卡按需翻书</strong>：启动时只把几十字节的 <code>&lt;available_skills&gt;</code> 索引塞进提示词，任务命中后模型自己调 <code>read</code> 读全文，省掉 95%+ 无效上下文。</li>
+              <li><strong>安全不演戏</strong>：Project Trust 管的是“陌生仓库不自动跑项目扩展”（绝不让项目扩展自证清白，无界面默认拒绝）；真正的运行期隔离靠容器或 micro-VM。</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Lesson Footer Pager -->
+        <div class="lesson-pager">
+          <a class="pager-card" href="05-session-context.html">
+            <span class="pager-label">← 上一课</span>
+            <span class="pager-title">第 05 课：树状会话与上下文工程</span>
+          </a>
+          <div class="pager-card pager-next is-disabled">
+            <span class="pager-label">下一课（待开启）→</span>
+            <span class="pager-title">第 07 课：多运行形态与 pi-tui 差分渲染</span>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script defer src="../assets/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      /* ====================================================================
+         Diagram 1: Extension Lifecycle Waterfall Inspector
+         ==================================================================== */
+      window.PiLearn.createDiagramInspector({
+        containerId: "ext-waterfall",
+        initialId: "ev-tool-call",
+        dimUnselected: false,
+        items: {
+          "ev-input": {
+            badge: "阶段 A · 链式 + 闸机",
+            badgeClass: "badge-coding",
+            title: "input（用户输入刚提交，还没进模型）",
+            body: "扩展可以改写用户输入的文本（比如自动展开自定义缩写），或者直接把输入消化掉（handled）不再发给模型。注意：如果是扩展注册的 /斜杠命令，会直接跑命令处理器，不触发 input。",
+            meta: [
+              { label: "组合规则", value: "Chained Transform（改写接力）+ Gate（消化拦截）" },
+              { label: "典型用途", value: "快捷语法展开、敏感词预检、自定义输入路由" }
+            ]
+          },
+          "ev-before-start": {
+            badge: "阶段 A · 原地微调",
+            badgeClass: "badge-coding",
+            title: "before_agent_start（准备拉起 Agent 循环前）",
+            body: "此时可以原地修改 systemPromptOptions（追加自定义提示词分段、调整本轮说明），或者注入额外上下文消息。适合按当前项目状态动态拼装规则。",
+            meta: [
+              { label: "组合规则", value: "In-place Mutation（后面扩展能看到前面改过的选项）" },
+              { label: "典型用途", value: "注入当前 Git 分支状态、切换 Plan Mode 提示词" }
+            ]
+          },
+          "ev-context": {
+            badge: "阶段 B · 链式改造",
+            badgeClass: "badge-ai",
+            title: "context / context_with_system / before_provider_*",
+            body: "每发一次 LLM 请求前按顺序触发：context 改对话消息、context_with_system 改完整 transcript、before_provider_headers 改请求头、before_provider_request 甚至可检查或替换原始 HTTP 请求体。",
+            meta: [
+              { label: "组合规则", value: "Chained Transformation（A 的输出传给 B）" },
+              { label: "典型用途", value: "企业网关自定义 Header、请求体脱敏、按需注入检索记忆" }
+            ]
+          },
+          "ev-tool-call": {
+            badge: "阶段 B · 闸机熔断 + 原地改参",
+            badgeClass: "badge-evo",
+            title: "tool_call（参数校验通过后、真正执行前）",
+            body: "正是第 03 课聊过的“安检闸机”！任何扩展都可以检查或修改入参，或者弹窗让用户确认后返回 { block: true, reason } 拦下这次调用——未通过参数校验的调用不会进到这里。",
+            meta: [
+              { label: "组合规则", value: "Gate（任一扩展拦截即停，安全决策应 fail-closed）" },
+              { label: "典型用途", value: "危险命令二次确认、禁止写入 .env / node_modules" }
+            ]
+          },
+          "ev-tool-result": {
+            badge: "阶段 B · 链式接力",
+            badgeClass: "badge-coding",
+            title: "tool_result（工具刚跑完、写回历史前）",
+            body: "在结果真正交给模型之前，多个扩展可以像流水线一样接力加工：比如扩展 A 给输出脱敏掉 API Key，扩展 B 再附带一行自定义摘要。如果工具被拦截跳过执行，则不会触发 tool_result（但一定会触发 tool_execution_end）。",
+            meta: [
+              { label: "组合规则", value: "Chained Transformation（按顺序串联改写）" },
+              { label: "典型用途", value: "输出脱敏、错误美化、附加领域诊断提示" }
+            ]
+          },
+          "ev-turn-end": {
+            badge: "阶段 B · 可操作边界",
+            badgeClass: "badge-agent",
+            title: "turn_end & session_before_compact",
+            body: "每轮结束时 turn_end 可以追加自定义会话条目或要求续跑一轮；触发压缩前 session_before_compact 允许扩展取消压缩，或者用自己定制的摘要算法接管压缩！",
+            meta: [
+              { label: "组合规则", value: "Actionable Boundary / Gate（可接管或取消默认行为）" },
+              { label: "典型用途", value: "每轮自动 Git stash 快照、定制化领域摘要压缩" }
+            ]
+          },
+          "ev-settled": {
+            badge: "阶段 C · 关键区分!",
+            badgeClass: "badge-agent",
+            title: "agent_end vs agent_settled（谁才是真正的空闲信号？）",
+            body: "agent_end 只代表低层一轮循环停了，但紧接着可能还会触发“溢出自愈压缩重试”或排队的后续消息！只有等所有重试和 agent_before_settle 都确认不再续跑后发出的 agent_settled，才是“彻底干完活、真正空闲”的可靠信号。",
+            meta: [
+              { label: "常见坑点", value: "在 RPC/扩展里如果错听 agent_end，会在重试还没跑完时误判结束" },
+              { label: "对应源码", value: "packages/coding-agent/docs/extensions.md" }
+            ]
+          },
+          "ev-session": {
+            badge: "会话级 · 资源生命周期",
+            badgeClass: "badge-neutral",
+            title: "project_trust · session_start · session_shutdown",
+            body: "project_trust 仅允许全局与 CLI -e 扩展参与，在项目资源加载前决定是否放行；session_start 与 session_shutdown 携带着 startup / reload / new / resume / fork / quit 原因，是启停后台长驻资源的正确位置。",
+            meta: [
+              { label: "最佳实践", value: "绝不在顶层工厂函数里起 timer/watcher，统一放 session_start/shutdown" },
+              { label: "对应源码", value: "packages/coding-agent/src/core/extensions/runner.ts" }
+            ]
+          }
+        }
+      });
+
+      /* ====================================================================
+         LAB 1: Handler Composition Modes
+         ==================================================================== */
+      var compCases = [
+        {
+          label: "① 闸机熔断 (Gate · 如 tool_call)",
+          explain: "安检闸机模式：按顺序逐个询问扩展 A → B → C，<strong>只要有任意一个返回拦截（<code>block: true</code>），立刻停下来不再执行工具！</strong>（规则强调 fail-closed：自己拿不准时宁可拒绝。）",
+          slots: [
+            { idx: "扩展 A", text: "路径保护插件：检查目标是 bash，不是 .env → 放行 (undefined)", kind: "hit", tag: "通过 →" },
+            { idx: "扩展 B", text: "危险命令插件：检测到 rm -rf，弹窗用户点拒绝 → { block: true }", kind: "miss", tag: "闸机落下 ✗" },
+            { idx: "扩展 C", text: "日志审计插件（若挂在 tool_call 上）→ 已被熔断，工具不执行", kind: "new", tag: "不进 execute()" }
+          ]
+        },
+        {
+          label: "② 链式接力 (Chain · 如 tool_result)",
+          explain: "流水线加工模式：扩展 A 改完的输出，原封不动递给扩展 B 继续改，再递给扩展 C——类似洋葱/管道中间件，互不覆盖！",
+          slots: [
+            { idx: "原始结果", text: "bash 输出: \"token=sk-12345; 3 tests failed\"", kind: "new", tag: "进入流水线" },
+            { idx: "扩展 A", text: "密钥脱敏插件：把 sk-12345 替换成 [REDACTED]", kind: "hit", tag: "加工 #1 →" },
+            { idx: "扩展 B", text: "测试助手插件：看到 3 tests failed，在末尾追加排错链接", kind: "hit", tag: "加工 #2 ✓" }
+          ]
+        },
+        {
+          label: "③ 纯观察通知 (Notification · 如 tool_execution_end)",
+          explain: "广播通知模式：A、B、C 依次收到事件通知，<strong>返回值全部忽略</strong>。用来记统计、画状态栏、发桌面提醒，不能也不会影响主流程。",
+          slots: [
+            { idx: "扩展 A", text: "耗时统计插件：记录 bash 执行耗时 1420ms", kind: "hit", tag: "仅观察" },
+            { idx: "扩展 B", text: "底部状态栏插件：刷新 footer 的工具计数", kind: "hit", tag: "仅观察" },
+            { idx: "扩展 C", text: "提示音插件：任务完成响一声提示（注意不要做耗时阻塞！）", kind: "hit", tag: "仅观察" }
+          ]
+        },
+        {
+          label: "④ 原地微调 (Mutation · 如 before_agent_start)",
+          explain: "共享草稿本模式：Pi 把同一个可修改对象（比如 <code>systemPromptOptions</code> 或 <code>headers</code>）依次递给 A → B → C，后面的人能直接看到前面已经加上去的改动。",
+          slots: [
+            { idx: "扩展 A", text: "Git 插件：往 sections 里加上 <git_branch>main</git_branch>", kind: "hit", tag: "就地追加" },
+            { idx: "扩展 B", text: "规范插件：往 promptGuidelines 里追加一条团队编码规范", kind: "hit", tag: "看到 A 并追加" },
+            { idx: "合并结果", text: "最终一起送去拼装本轮 System Prompt ✓", kind: "new", tag: "两处都生效" }
+          ]
+        }
+      ];
+
+      (function initCompLab() {
+        var root = document.getElementById("comp-lab");
+        if (!root) return;
+        var tabsEl = root.querySelector("[data-comp-tabs]");
+        var explainEl = root.querySelector("[data-comp-explain]");
+        var stripEl = root.querySelector("[data-comp-strip]");
+
+        compCases.forEach(function (c, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = c.label;
+          b.addEventListener("click", function () { render(i); });
+          tabsEl.appendChild(b);
+        });
+
+        function render(idx) {
+          var c = compCases[idx];
+          tabsEl.querySelectorAll(".lab-tab").forEach(function (b, i) {
+            b.classList.toggle("is-active", i === idx);
+          });
+          explainEl.innerHTML = c.explain;
+          stripEl.innerHTML = c.slots.map(function (s) {
+            var cls = s.kind === "hit" ? "is-hit" : (s.kind === "miss" ? "is-miss" : "is-new");
+            return (
+              '<div class="cache-slot ' + cls + '">' +
+              '  <div class="cache-slot-left">' +
+              '    <span class="cache-slot-idx">' + s.idx + '</span>' +
+              '    <span class="cache-slot-text">' + s.text + '</span>' +
+              '  </div>' +
+              '  <span class="cache-badge ' + s.kind + '">' + s.tag + '</span>' +
+              '</div>'
+            );
+          }).join("");
+        }
+        render(0);
+      })();
+
+      /* ====================================================================
+         LAB 2: Skills Progressive Disclosure 4-Step Player
+         ==================================================================== */
+      window.PiLearn.createStepPlayer({
+        containerId: "skill-stepper",
+        intervalMs: 2800,
+        steps: [
+          {
+            badge: "Step 1 · 启动扫描",
+            badgeClass: "badge-coding",
+            title: "递归发现 SKILL.md，只摘出 3 个极短字段",
+            desc: "Pi 启动时扫描全局 <code>~/.agents/skills</code>、<code>~/.pi/agent/skills</code> 以及已信任项目下的 <code>.pi/skills</code> / <code>.agents/skills</code>，只读取每个文件顶部的 frontmatter（<code>name</code> + <code>description</code>）和绝对路径，<strong>正文内容不留内存、不进 Prompt</strong>。",
+            state: "扫描到 20 个技能目录  |  正文总计约 60,000 tokens（全部暂不加载）"
+          },
+          {
+            badge: "Step 2 · 注入目录卡",
+            badgeClass: "badge-ai",
+            title: "把极薄的 <available_skills> 放进 System Prompt",
+            desc: "<code>formatSkillsForPrompt()</code> 把 20 个技能压成一张轻巧的 XML 目录卡（每个约 40 tokens），附带一句提醒：<em>“任务匹配时，请用 read 工具去加载该技能文件”</em>。平时普通写代码几乎零负担！",
+            state: "System Prompt 增量: 仅 ~800 tokens（对比全量塞入省下 98%+）"
+          },
+          {
+            badge: "Step 3 · 按需触发读取",
+            badgeClass: "badge-agent",
+            title: "模型发现匹配，自己调 read 翻开那一本手册",
+            desc: "用户问：<em>“帮我提取 report.pdf 里的营收表格”</em>。模型扫一眼目录卡，发现 <code>pdf-tools</code> 描述正好对口，于是主动发起 <code>read({ path: \".../pdf-tools/SKILL.md\" })</code> 把这 1 份完整指令读进当前上下文。（如果模型漏触发，用户也可敲 <code>/skill:pdf-tools</code> 强制展开。）",
+            state: "仅加载 1 份命中技能 (~3,000 tokens)，其余 19 份依然保持沉睡 ✓"
+          },
+          {
+            badge: "Step 4 · 逐层按需展开",
+            badgeClass: "badge-coding",
+            title: "跟着 SKILL.md 里的相对路径读参考文档或跑脚本",
+            desc: "<code>SKILL.md</code> 里还可以挂更多子资源（如 <code>references/formats.md</code>、<code>scripts/extract.sh</code>）。模型继续按需 <code>read</code> 或 <code>bash</code> 调用，像翻活页夹一样<strong>用到哪一页才翻哪一页</strong>！",
+            state: "三层披露：目录卡 (~40 tok) → SKILL.md (~3K tok) → 配套脚本/参考文档（按需）"
+          }
+        ]
+      });
+
+      /* ====================================================================
+         LAB 3: Project Trust 5-Level Decision Simulator
+         ==================================================================== */
+      var trustScenarios = [
+        {
+          label: "① 陌生开源仓库（含 .pi/extensions）",
+          hit: ["cli", "scan", "ext", "store", "prompt"],
+          active: "prompt",
+          desc: "你刚 <code>git clone</code> 一个陌生仓库并在交互终端敲下 <code>pi</code>：没有 CLI 强覆盖 → 扫描发现了受保护的 <code>.pi/extensions/</code> → 全局扩展未表决 → <code>trust.json</code> 无记录 → <strong>停在第 ⑤ 关，弹窗请你亲手确认！</strong>你未点头前，项目里的扩展一行都不会执行。",
+          state: "结果: 阻塞等待人工选择（本次信任 / 永久信任 / 拒绝）  |  恶意项目扩展无法偷跑 ✓"
+        },
+        {
+          label: "② 无界面自动化模式（--mode print / rpc）",
+          hit: ["cli", "scan", "ext", "store", "prompt"],
+          active: "prompt",
+          desc: "在 CI 脚本或 RPC 子进程里跑 <code>pi --mode print</code>，目录里有陌生 <code>.pi/mcp.json</code> 且没存过信任记录。走到第 ⑤ 关时 <code>hasUI === false</code>（没法弹窗问人）——Pi 选择<strong>安全失败（Fail-Closed）：直接返回 false，跳过受保护项目资源！</strong>（自动化若真要放行，必须显式传 <code>--approve</code>。）",
+          state: "结果: trusted = false（跳过 .pi/mcp.json 与项目扩展）  |  绝不静默冒险 ✓"
+        },
+        {
+          label: "③ 你自己长期信任的“工作区父目录”",
+          hit: ["cli", "scan", "ext", "store"],
+          active: "store",
+          desc: "你之前通过 <code>/trust</code> 信任了总工作目录 <code>~/work/</code>，现在进入子项目 <code>~/work/my-app/</code>。走到第 ④ 关查 <code>~/.pi/agent/trust.json</code>，找到最近的祖先目录记录为 <code>true</code>，<strong>直接平滑放行，不用每次重复弹窗</strong>！",
+          state: "结果: 命中祖先路径信任记录 → trusted = true（加载全部项目配置与扩展）"
+        },
+        {
+          label: "④ 普通干净仓库（无 .pi 动态资源）",
+          hit: ["cli", "scan"],
+          active: "scan",
+          desc: "一个普通代码仓库里没有任何 <code>.pi/extensions</code>、<code>.pi/mcp.json</code>、<code>.pi/settings.json</code> 或 <code>.agents/skills</code>（哪怕有个空 <code>.pi/</code> 文件夹也不算）。第 ② 关扫描发现无受保护资源，<strong>直接放行不打扰你</strong>。",
+          state: "结果: hasTrustRequiringProjectResources(cwd) === false → 直接启动，零弹窗打扰 ✓"
+        }
+      ];
+
+      (function initTrustLab() {
+        var root = document.getElementById("trust-lab");
+        if (!root) return;
+        var tabsEl = root.querySelector("[data-trust-tabs]");
+        var descEl = root.querySelector("[data-trust-desc]");
+        var stateEl = root.querySelector("[data-trust-state]");
+        var nodes = root.querySelectorAll("[data-tr-node]");
+
+        trustScenarios.forEach(function (sc, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = sc.label;
+          b.addEventListener("click", function () { render(i); });
+          tabsEl.appendChild(b);
+        });
+
+        function render(idx) {
+          var sc = trustScenarios[idx];
+          tabsEl.querySelectorAll(".lab-tab").forEach(function (b, i) {
+            b.classList.toggle("is-active", i === idx);
+          });
+          descEl.innerHTML = sc.desc;
+          stateEl.textContent = sc.state;
+          nodes.forEach(function (g) {
+            var id = g.getAttribute("data-tr-node");
+            g.classList.remove("svg-active", "svg-done", "svg-dimmed", "is-selected");
+            if (id === sc.active) {
+              g.classList.add("svg-active", "is-selected");
+            } else if (sc.hit.indexOf(id) !== -1) {
+              g.classList.add("svg-done");
+            } else {
+              g.classList.add("svg-dimmed");
+            }
+          });
+        }
+        render(0);
+      })();
+    });
+  </script>
+</body>
+</html>

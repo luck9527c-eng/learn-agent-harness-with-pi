@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 04 课：极简工具集与工程防线 — Pi Harness 架构精读</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <div class="sidebar-scrim"></div>
+  <div class="app-layout">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <a class="brand-link" href="../index.html">
+          <div class="brand-mark">π</div>
+          <div class="brand-text">
+            <strong>Pi Harness 架构精读</strong>
+            <span>基于 Pi 源码仓库提炼</span>
+          </div>
+        </a>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group-label">导航</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="../index.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">00</span>
+              <span class="nav-title">课程总览与路线图</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">经典四层主线</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="01-overview.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">01</span>
+              <span class="nav-title">全景鸟瞰与四层架构</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="02-pi-ai.html">
+              <span class="nav-dot dot-ai"></span>
+              <span class="nav-num">02</span>
+              <span class="nav-title">pi-ai 统一流式协议</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="03-agent-core.html">
+              <span class="nav-dot dot-agent"></span>
+              <span class="nav-num">03</span>
+              <span class="nav-title">agent-core 双层循环</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="04-tools.html" class="active">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">04</span>
+              <span class="nav-title">极简工具集与工程防线</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="05-session-context.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">05</span>
+              <span class="nav-title">树状会话与上下文工程</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="06-extensions-skills.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">06</span>
+              <span class="nav-title">扩展、Skills 与信任边界</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-tui"></span>
+              <span class="nav-num">07</span>
+              <span class="nav-title">多运行形态与 pi-tui 渲染</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">仓库演进地图</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-evo"></span>
+              <span class="nav-num">08</span>
+              <span class="nav-title">现代 Pi 演进与 12 包全景</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="page-toc">
+          <div class="nav-group-label">本课小节</div>
+          <ul class="page-toc-list">
+            <li><a href="#sec-minimal-four">1. 为何默认只给 4 个工具？</a></li>
+            <li><a href="#sec-truncation">2. 头/尾截断与临时文件落盘</a></li>
+            <li><a href="#sec-mutation-queue">3. 同文件排队、异文件并行</a></li>
+            <li><a href="#sec-operations-di">4. Operations 接口解耦执行环境</a></li>
+            <li><a href="#sec-sources">5. 源码指针与一句话总结</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>第 04 / 08 课</span>
+        <span>Layer 3 · 工具子系统</span>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" data-menu-toggle aria-label="打开菜单">☰</button>
+          <div class="breadcrumb">
+            <a href="../index.html">课程总览</a>
+            <span>/</span>
+            <strong>第 04 课 · Layer 3：极简工具集与工程防线</strong>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="theme-btn" data-theme-toggle>
+            <span data-theme-icon>☾</span>
+            <span data-theme-label>暗色模式</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Hero -->
+        <section class="lesson-hero">
+          <div class="lesson-eyebrow">
+            <span class="badge badge-neutral">第 04 课</span>
+            <span class="badge badge-coding">Layer 3 · pi-coding-agent（上）</span>
+            <span class="badge badge-neutral">工具原语 · 截断 · 文件锁 · 执行解耦</span>
+          </div>
+          <h1>极简工具集与工程防线：怎么让 AI 稳稳地碰你的硬盘和终端？</h1>
+          <p class="lesson-lead">
+            前两课我们造好了“会说话的协议层（<code>pi-ai</code>）”和“会循环的引擎（<code>pi-agent-core</code>）”，但它还没有手脚。从这一课起进入第三层 <code>pi-coding-agent</code>——先看看 Pi 怎么只用 <strong>4 个极简工具</strong>就搞定所有代码操作，以及它背后藏着哪 <strong>3 道保命的工程防线</strong>：防爆窗、防并发写覆盖、防绑死本机硬盘。
+          </p>
+
+          <div class="hero-meta-grid">
+            <div class="hero-meta-card">
+              <div class="meta-label">核心问题</div>
+              <div class="meta-value">为什么工具越少越好？大输出、并行改文件、换远程机器执行分别怎么兜底？</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">本课 3 个交互实验台</div>
+              <div class="meta-value">保头 vs 保尾截断对比 · 并发写冲突与文件锁推演 · Operations 切换图</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">必带走的工程心法</div>
+              <div class="meta-value">最小完备原语 · 截断留痕可回查 · 按 realpath 分锁 · 逻辑与 I/O 解耦</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 1: Why Only 4 Default Tools?
+             ================================================================ -->
+        <section class="section" id="sec-minimal-four">
+          <h2><span class="section-num">01</span> 为什么默认只给模型 4 个工具？</h2>
+          <p>
+            很多初学者设计 Coding Agent 时，喜欢一股脑塞进二三十个工具：<code>list_dir</code>、<code>search_text</code>、<code>find_file</code>、<code>read_file</code>、<code>create_file</code>、<code>delete_file</code>、<code>rename_file</code>、<code>git_diff</code>、<code>run_tests</code>……好像工具越多 Agent 越聪明。
+          </p>
+          <p>
+            但在 Pi 里，默认装进工具菜单的<strong>只有 4 个</strong>：
+          </p>
+
+          <div class="card-grid-2">
+            <div class="info-card">
+              <h4><span class="badge badge-coding">read</span> 看文件（含图片）</h4>
+              <p>读取指定路径的文件内容，支持传 <code>offset</code>（起始行）和 <code>limit</code>（读多少行），也能直接读取图片交给视觉模型看。</p>
+            </div>
+            <div class="info-card">
+              <h4><span class="badge badge-coding">bash</span> 跑命令（万能瑞士军刀）</h4>
+              <p>直接执行 Shell 命令（查目录 <code>ls</code>、搜文本 <code>rg</code>、找文件 <code>find</code>、跑测试、操作 Git 全靠它），不用为每个命令单开一个工具。</p>
+            </div>
+            <div class="info-card">
+              <h4><span class="badge badge-coding">edit</span> 精准局部改文件</h4>
+              <p>按<strong>原文精确匹配</strong>替换一处或多处片段，只动要改的那几行，省 Token 且自带 diff 预览。（源码里还提供可选的 <code>grep / find / ls / powershell</code> 按需开启。）</p>
+            </div>
+            <div class="info-card">
+              <h4><span class="badge badge-coding">write</span> 新建或整篇覆写</h4>
+              <p>专门用于创建新文件（自动递归建父目录）或整份重写；小改动被提示词明确引导去用 <code>edit</code>。</p>
+            </div>
+          </div>
+
+          <div class="analogy-box">
+            <div class="analogy-icon">🧰</div>
+            <p>
+              <strong>为什么克制？—— 工具菜单本身也是要花钱的！</strong><br />
+              每多加一个工具，它的说明书和参数 Schema 就得<strong>每一轮都贴在系统提示词里发给模型</strong>。工具堆到 30 个，不仅白白烧掉几千 Token 的上下文预算，还会让模型“挑花眼”，更容易选错工具或填错参数。对代码任务而言，这 4 个原语已经足够干完所有活。
+            </p>
+          </div>
+
+          <h3>一个很巧妙的反直觉细节：<code>edit</code> 为什么不让模型填“第几行到第几行”？</h3>
+          <p>
+            你可能想：改文件直接说“把第 42～45 行换成新代码”不是更短吗？但大模型有个著名的老毛病——<strong>数行号特别容易差一两行</strong>！一旦之前改过一次，后面行号全漂了，盲目按行号替换就会把正常代码抹掉。
+          </p>
+          <p>
+            所以 Pi 的 <code>edit</code> 选择让模型传<strong>“原文本 + 新文本”</strong>，并定下两条铁律：
+          </p>
+          <div class="lab-split" style="margin: 14px 0;">
+            <div class="lab-pane">
+              <div class="lab-pane-head">
+                <span>✗ 容易改歪：按行号替换</span>
+                <span class="status-pill status-err">模型数错行就炸</span>
+              </div>
+              <pre><code>{
+  "path": "app.ts",
+  "startLine": 42,  <span class="tok-cm">// 上面刚加了 2 行 import，这里其实已经是 44 了!</span>
+  "endLine": 45,
+  "newText": "const port = 8080;"
+}</code></pre>
+            </div>
+            <div class="lab-pane">
+              <div class="lab-pane-head">
+                <span>✓ Pi 的做法：原文唯一匹配 + 批量基于原文件</span>
+                <span class="status-pill status-ok">精准安全 ✓</span>
+              </div>
+              <pre><code>{
+  "path": "app.ts",
+  "edits": [
+    { "oldText": "const port = 3000;", "newText": "const port = 8080;" }
+  ]
+}
+<span class="tok-cm">// 铁律1: oldText 必须在原文件里精确且只出现 1 次（出现 0 次或 2 次都报错拒改）</span>
+<span class="tok-cm">// 铁律2: 同一次 edits[] 里的多处修改互不重叠，全部对照“修改前的原文件”定位</span></code></pre>
+            </div>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>模型有时会“填歪格式”，<code>prepareEditArguments</code> 怎么悄悄兜底？</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <p>
+                真实世界里，即便写了 JSON Schema，某些模型偶尔还是会把 <code>edits</code> 写成一段字符串化的 JSON（比如 <code>"[{\"oldText\":...}]"</code>），或者干脆传单个对象而不是数组。
+              </p>
+              <p>
+                还记得第 03 课 <code>agent-loop.ts</code> 里在参数校验之前有个 <code>prepareArguments</code> 吗？<code>edit</code> 工具就用它在校验前顺手把“JSON 字符串”解析回数组、把单个 <code>{ oldText, newText }</code> 包成单元素数组，省得白白失败重来一轮！
+              </p>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 2: Differential Head/Tail Truncation + Spillover
+             ================================================================ -->
+        <section class="section" id="sec-truncation">
+          <h2><span class="section-num">02</span> 大输出防爆窗：为什么读文件“留头”，跑命令却“留尾”？</h2>
+          <p>
+            工具跑起来之后，第一颗雷立刻就炸了：如果 AI 随手跑了一条 <code>npm test</code> 或 <code>cat bundle.js</code>，吐出 <strong>50,000 行 / 10MB 日志</strong>，直接塞回对话历史会怎样？
+          </p>
+          <p>
+            <strong>上下文窗口当场被撑爆</strong>——要么直接报超长错误，要么一轮就把你半天的对话账单烧干！
+          </p>
+          <p>
+            所以 Pi 在 <code>packages/coding-agent/src/core/tools/truncate.ts</code> 里立了两条硬门槛：<strong>最多 <code>2000 行</code>，或者最多 <code>50KB</code>——哪条先撞上就按哪条截断。</strong> 但更讲究的是“切哪一头”：
+          </p>
+
+          <!-- INTERACTIVE LAB 1: Head vs Tail Truncation Simulator -->
+          <div class="lab-card" id="trunc-lab">
+            <div class="lab-header">
+              <div class="lab-title-wrap">
+                <span class="diagram-type-pill">INTERACTIVE LAB 1 · 截断策略</span>
+                <h3 class="lab-title">实验台 1：同样超限了，read / bash / 单行超长文件分别怎么切？</h3>
+              </div>
+            </div>
+
+            <div class="lab-tabs" data-tr-tabs></div>
+
+            <div class="lab-body">
+              <p class="lab-explain" data-tr-explain></p>
+
+              <div class="lab-split">
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span data-tr-raw-head>原始输出（超大，直接发会爆窗）</span>
+                    <span class="status-pill status-err" data-tr-raw-badge>超限</span>
+                  </div>
+                  <pre data-tr-raw></pre>
+                </div>
+
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span data-tr-out-head>实际发给模型的结果</span>
+                    <span class="status-pill status-ok" data-tr-out-badge>安全放行</span>
+                  </div>
+                  <pre data-tr-out></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout callout-invariant">
+            <div class="callout-title">截断不是“静默丢数据”，而是“压缩视野 + 留下回查线索”</div>
+            <p>
+              注意到右侧结果里的提示语了吗？不管是 <code>read</code> 截断还是 <code>bash</code> 截断，Pi 都会<strong>明确告诉模型“总共多少行、截掉了什么、怎么查剩下的”</strong>（<code>read</code> 提示用 <code>offset</code> 继续往后翻页；<code>bash</code> 直接把完整输出写进<strong>临时文件</strong>并递上文件路径，需要时模型随时可以用 <code>read</code> 或 <code>grep</code> 精准查某一段）。
+            </p>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>要是碰上 1GB 大文件或死循环刷屏的命令，Pi 自己内存不会爆吗？</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <ul>
+                <li><strong><code>read</code> 按块流式读（<code>selectLinesFromStream</code>）</strong>：遇到普通大文件时，<code>read</code> 不会傻乎乎调 <code>readFile</code> 把 1GB 全塞进内存，而是像接水龙头一样一片一片流着读——<strong>只存最终能展示的那 ≤2000 行 / ≤50KB</strong>，后面的只数行数不存内容，内存占用稳稳封顶！</li>
+                <li><strong><code>bash</code> 用滚动尾巴缓冲（<code>OutputAccumulator</code>）</strong>：命令疯狂往屏幕打日志时，内存里永远只留最后一小段滚动尾巴（约 <code>2 × 50KB</code> 上下）；一旦确认要超限，就把<strong>全量原始字节流式写进临时文件</strong>（不在内存里攒数组），顺便还小心地在 UTF-8 字符边界处下刀，绝不把中文劈成半个乱码。</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 3: Per-File Async Mutex Queue (withFileMutationQueue)
+             ================================================================ -->
+        <section class="section" id="sec-mutation-queue">
+          <h2><span class="section-num">03</span> 第二道防线：同文件排队、异文件并行（<code>withFileMutationQueue</code>）</h2>
+          <p>
+            还记得上一课吗？为了快，<code>pi-agent-core</code> 默认会把同一轮里的多个工具<strong>并发丢进 <code>Promise.all()</code> 同时跑</strong>。
+          </p>
+          <p>
+            如果模型这一轮同时喊了 <strong>3 个写操作</strong>：
+            <br /><code>[ edit("app.ts", 改端口), edit("app.ts", 改标题), write("README.md", 更新说明) ]</code>
+          </p>
+          <p>
+            <strong>灾难就来了！</strong>如果没有保护，两个 <code>edit("app.ts")</code> 会同时读出同一份旧文件，各自在内存里改了一半，然后先后写回硬盘——<strong>后写的那次会把先写的那次改动彻底抹掉（经典竞态丢失更新 Lost Update）！</strong>
+          </p>
+          <p>
+            最偷懒的解法是“把所有写文件都变成全局串行”，但那样连毫不相干的 <code>README.md</code> 也要傻等。Pi 的解法优雅得多：<strong>给每个文件单独发一把小锁——改同一个文件的排成一队，改不同文件的继续并行飞奔！</strong>
+          </p>
+
+          <!-- INTERACTIVE LAB 2: Concurrent File Mutation Queue Timeline -->
+          <div class="diagram-card" id="lock-lab">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">CONCURRENCY · 对比推演</span>
+                <h3 class="diagram-title">图 1：3 个写工具同时出发 — 无锁覆盖灾难 vs 按文件加锁调度</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="lab-tabs" data-lock-tabs></div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 285" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="同文件并发写冲突与文件互斥队列对比图">
+                <rect x="6" y="6" width="868" height="273" rx="12" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Axis -->
+                <line x1="196" y1="44" x2="836" y2="44" stroke="var(--border-strong)" stroke-width="1.5" />
+                <text x="196" y="32" font-size="11" font-family="var(--font-mono)" fill="var(--text-muted)">t = 0</text>
+                <text x="356" y="32" font-size="11" font-family="var(--font-mono)" fill="var(--text-muted)">读文件</text>
+                <text x="516" y="32" font-size="11" font-family="var(--font-mono)" fill="var(--text-muted)">写回硬盘</text>
+                <text x="720" y="32" font-size="11" font-family="var(--font-mono)" fill="var(--text-muted)">最终结果</text>
+
+                <!-- Row labels -->
+                <text x="24" y="92" font-size="12.5" font-weight="700" fill="var(--text-primary)">#1 edit("app.ts")</text>
+                <text x="24" y="109" font-size="10.5" fill="var(--text-muted)">想把 port 改成 8080</text>
+
+                <text x="24" y="160" font-size="12.5" font-weight="700" fill="var(--text-primary)">#2 edit("./app.ts")</text>
+                <text x="24" y="177" font-size="10.5" fill="var(--text-muted)">想把 title 改成 "Pi"</text>
+
+                <text x="24" y="228" font-size="12.5" font-weight="700" fill="var(--text-primary)">#3 write("README.md")</text>
+                <text x="24" y="245" font-size="10.5" fill="var(--text-muted)">另一个完全独立的文件</text>
+
+                <line x1="196" y1="96" x2="836" y2="96" stroke="var(--border)" stroke-dasharray="3 3" />
+                <line x1="196" y1="164" x2="836" y2="164" stroke="var(--border)" stroke-dasharray="3 3" />
+                <line x1="196" y1="232" x2="836" y2="232" stroke="var(--border)" stroke-dasharray="3 3" />
+
+                <!-- Mode A: Unlocked Race Condition -->
+                <g data-lock-view="unlocked">
+                  <!-- #1 reads v1, writes port=8080 -->
+                  <rect x="204" y="80" width="120" height="32" rx="6" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="1.6" />
+                  <text x="264" y="100" text-anchor="middle" font-size="10.8" font-weight="600" fill="var(--layer-ai)">读旧版 v1</text>
+                  <rect x="334" y="80" width="150" height="32" rx="6" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="1.6" />
+                  <text x="409" y="100" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--layer-agent)">写回 port=8080 ✓</text>
+
+                  <!-- #2 also reads v1! overwrites #1! -->
+                  <rect x="224" y="148" width="120" height="32" rx="6" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="1.6" />
+                  <text x="284" y="168" text-anchor="middle" font-size="10.8" font-weight="600" fill="var(--layer-ai)">也读到旧版 v1!</text>
+                  <rect x="440" y="148" width="176" height="32" rx="6" fill="var(--layer-evo-soft)" stroke="var(--layer-evo)" stroke-width="2" />
+                  <text x="528" y="168" text-anchor="middle" font-size="10.8" font-weight="700" fill="var(--layer-evo)">写回 title="Pi" (覆盖 #1!)</text>
+
+                  <!-- #3 runs in parallel -->
+                  <rect x="204" y="216" width="220" height="32" rx="6" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="1.6" />
+                  <text x="314" y="236" text-anchor="middle" font-size="10.8" font-weight="600" fill="var(--layer-agent)">独立写入 README.md ✓</text>
+
+                  <!-- Final outcome box -->
+                  <rect x="646" y="74" width="194" height="114" rx="10" fill="var(--layer-evo-soft)" stroke="var(--layer-evo)" stroke-width="2" />
+                  <text x="743" y="102" text-anchor="middle" font-size="12" font-weight="800" fill="var(--layer-evo)">✗ 静默丢改!</text>
+                  <text x="743" y="128" text-anchor="middle" font-size="11" fill="var(--text-primary)" font-family="var(--font-mono)">port: 3000  (改丢了!)</text>
+                  <text x="743" y="149" text-anchor="middle" font-size="11" fill="var(--text-primary)" font-family="var(--font-mono)">title: "Pi" (保留)</text>
+                  <text x="743" y="172" text-anchor="middle" font-size="10" fill="var(--layer-evo)">工具 #1 还以为自己成功了</text>
+                </g>
+
+                <!-- Mode B: With realpath File Mutation Queue -->
+                <g data-lock-view="locked" style="display: none;">
+                  <!-- Lock badge spanning #1 and #2 -->
+                  <rect x="196" y="64" width="440" height="126" rx="9" fill="none" stroke="var(--layer-coding)" stroke-width="1.6" stroke-dasharray="6 4" />
+                  <rect x="208" y="54" width="244" height="19" rx="4" fill="var(--layer-coding-soft)" stroke="var(--layer-coding-border)" />
+                  <text x="330" y="67" text-anchor="middle" font-size="10" font-weight="700" fill="var(--layer-coding)">同一把 realpath 锁（app.ts 与 ./app.ts 归为一队）</text>
+
+                  <!-- #1 gets lock first -->
+                  <rect x="206" y="80" width="90" height="32" rx="6" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="1.6" />
+                  <text x="251" y="100" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--layer-ai)">读 v1</text>
+                  <rect x="302" y="80" width="110" height="32" rx="6" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="1.6" />
+                  <text x="357" y="100" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--layer-agent)">写 v2 (+port)</text>
+
+                  <!-- #2 waits until #1 finishes, then reads v2! -->
+                  <rect x="206" y="148" width="206" height="32" rx="6" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-dasharray="4 3" />
+                  <text x="309" y="168" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">⏳ 等 #1 释放锁...</text>
+                  <rect x="420" y="148" width="90" height="32" rx="6" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="1.6" />
+                  <text x="465" y="168" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--layer-ai)">读 v2 ✓</text>
+                  <rect x="516" y="148" width="110" height="32" rx="6" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="1.6" />
+                  <text x="571" y="168" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--layer-agent)">写 v3 (+title)</text>
+
+                  <!-- #3 STILL runs in parallel! -->
+                  <rect x="206" y="216" width="220" height="32" rx="6" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="2" />
+                  <text x="316" y="236" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--layer-agent)">另一把锁：并行写入 README.md ✓</text>
+
+                  <!-- Final outcome box -->
+                  <rect x="646" y="74" width="194" height="114" rx="10" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="2" />
+                  <text x="743" y="102" text-anchor="middle" font-size="12" font-weight="800" fill="var(--layer-agent)">✓ 两处改动全在!</text>
+                  <text x="743" y="128" text-anchor="middle" font-size="11" fill="var(--text-primary)" font-family="var(--font-mono)">port: 8080  ✓</text>
+                  <text x="743" y="149" text-anchor="middle" font-size="11" fill="var(--text-primary)" font-family="var(--font-mono)">title: "Pi" ✓</text>
+                  <text x="743" y="172" text-anchor="middle" font-size="10" fill="var(--layer-agent)">README.md 还没被拖慢</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="stepper-narrative">
+              <p class="stepper-step-desc" data-lock-desc style="margin-bottom: 0;"></p>
+            </div>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>为什么要先算 <code>realpath</code>？还有为什么不能用 Abort 监听器强行解锁？</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <ul>
+                <li><strong>用 <code>realpath</code> 识破“马甲路径”</strong>：<code>app.ts</code>、<code>./app.ts</code>、<code>src/../app.ts</code>，甚至指向它的<strong>软链接（symlink）</strong>，字面字符串完全不同，其实都是硬盘上同一个文件！<code>getMutationQueueKey()</code> 会先用 <code>fs.realpath()</code> 算出唯一真实路径作为 Map 的锁 Key（文件还不存在时退回 <code>path.resolve()</code>），彻底堵死绕锁。</li>
+                <li><strong>用“Promise 链”当排队号，跑完自动删锁防内存泄漏</strong>：每个新任务挂到上一个任务的 <code>currentQueue.then(...)</code> 后面，等自己真正执行完在 <code>finally</code> 里释放下一棒；如果自己是队列里最后一个，就把这个路径的 key 从 Map 里删掉，不会越积越多。</li>
+                <li><strong>取消（Abort）时绝不能提前放锁！</strong> 在 <code>edit.ts</code> 和 <code>write.ts</code> 里，代码故意不绑定 <code>signal.addEventListener("abort", reject)</code>——因为那样会在底层磁盘写入<strong>其实还没真正停下来</strong>的时候提前把锁放给下一个任务，导致两个写操作撞车！它改为在每个 <code>await</code> 之后老老实实检查 <code>if (signal?.aborted) throw ...</code>，保证锁一直握到当前 I/O 彻底落定。</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 4: Operations Dependency Injection
+             ================================================================ -->
+        <section class="section" id="sec-operations-di">
+          <h2><span class="section-num">04</span> 第三道防线：<code>Operations</code> 接口解耦 — 工具逻辑不绑死本机硬盘</h2>
+          <p>
+            想象你某天想让 Pi <strong>跑在别人的远程 Linux 服务器上（通过 SSH）</strong>，或者把危险的 <code>bash</code> 命令关进 <strong>Docker / 微型虚拟机（micro-VM）</strong> 里跑，而 API 密钥和聊天记录依然安全地留在你自己的笔记本电脑上。
+          </p>
+          <p>
+            如果 <code>read / edit / write / bash</code> 工具里面写死了 <code>fs.readFile()</code> 和 <code>child_process.spawn()</code>，那你得把这 4 个工具全部重写一遍！
+          </p>
+
+          <div class="analogy-box">
+            <div class="analogy-icon">🎮</div>
+            <p>
+              <strong>生活类比：游戏手柄插座。</strong><br />
+              工具自身只管“大脑和规则”（参数校验、去掉不可见 BOM、统一换行符、算 Diff、截断 2000 行/50KB、加文件锁）；真正去“读文件/写文件/跑命令”的脏活，全部通过一个极薄的 <strong><code>Operations</code> 接口插座</strong>交给外面插进来的后端。
+            </p>
+          </div>
+
+          <!-- INTERACTIVE DIAGRAM 2: Operations Backend Switcher -->
+          <div class="diagram-card" id="ops-lab">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">DI · 后端切换</span>
+                <h3 class="diagram-title">图 2：切换底层运行环境，上层工具核心代码一行不用改！</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="lab-tabs" data-ops-tabs></div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 315" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Operations 依赖注入切换后端架构图">
+                <defs>
+                  <marker id="ops-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-coding)" />
+                  </marker>
+                </defs>
+                <rect x="6" y="6" width="868" height="303" rx="12" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Fixed Top Layer: Tool Logic -->
+                <rect x="28" y="24" width="824" height="86" rx="10" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                <text x="48" y="50" font-size="12" font-weight="800" fill="var(--layer-coding)" font-family="var(--font-mono)">不变的工具大脑层（写死一次，到处复用）</text>
+                <rect x="48" y="62" width="184" height="34" rx="6" fill="var(--bg-surface)" stroke="var(--layer-coding-border)" />
+                <text x="140" y="83" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-primary)">read（分页 / 截头 / 图片）</text>
+                <rect x="246" y="62" width="184" height="34" rx="6" fill="var(--bg-surface)" stroke="var(--layer-coding-border)" />
+                <text x="338" y="83" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-primary)">edit（唯一匹配 / Diff / 锁）</text>
+                <rect x="444" y="62" width="184" height="34" rx="6" fill="var(--bg-surface)" stroke="var(--layer-coding-border)" />
+                <text x="536" y="83" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-primary)">write（建目录 / 锁）</text>
+                <rect x="642" y="62" width="190" height="34" rx="6" fill="var(--bg-surface)" stroke="var(--layer-coding-border)" />
+                <text x="737" y="83" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-primary)">bash（截尾 / 临时落盘）</text>
+
+                <!-- Socket / Interface Strip -->
+                <line x1="140" y1="110" x2="140" y2="140" stroke="var(--layer-coding)" stroke-width="1.8" marker-end="url(#ops-arr)" />
+                <line x1="338" y1="110" x2="338" y2="140" stroke="var(--layer-coding)" stroke-width="1.8" marker-end="url(#ops-arr)" />
+                <line x1="536" y1="110" x2="536" y2="140" stroke="var(--layer-coding)" stroke-width="1.8" marker-end="url(#ops-arr)" />
+                <line x1="737" y1="110" x2="737" y2="140" stroke="var(--layer-coding)" stroke-width="1.8" marker-end="url(#ops-arr)" />
+
+                <rect x="28" y="144" width="824" height="44" rx="8" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-width="1.6" stroke-dasharray="6 4" />
+                <text x="440" y="170" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)" font-family="var(--font-mono)">插座契约：ReadOperations · EditOperations · WriteOperations · BashOperations（每个仅 1～4 个方法）</text>
+
+                <line x1="440" y1="188" x2="440" y2="212" stroke="var(--layer-coding)" stroke-width="2" marker-end="url(#ops-arr)" />
+
+                <!-- Swappable Bottom Backends -->
+                <g data-ops-card="local">
+                  <rect class="node-box" x="28" y="218" width="260" height="74" rx="10" fill="var(--bg-surface)" stroke="var(--layer-agent)" stroke-width="2" />
+                  <text x="46" y="244" font-size="13" font-weight="700" fill="var(--text-primary)">① 默认：本机文件系统</text>
+                  <text x="46" y="264" font-size="11.2" fill="var(--text-secondary)">Node fs/promises + child_process</text>
+                  <text x="46" y="281" font-size="10.8" fill="var(--text-muted)">开箱即用，速度最快，使用当前用户权限</text>
+                </g>
+
+                <g data-ops-card="ssh">
+                  <rect class="node-box" x="310" y="218" width="260" height="74" rx="10" fill="var(--bg-surface)" stroke="var(--layer-ai)" stroke-width="2" />
+                  <text x="328" y="244" font-size="13" font-weight="700" fill="var(--text-primary)">② 远程：SSH / 守护进程</text>
+                  <text x="328" y="264" font-size="11.2" fill="var(--text-secondary)">把读写与 exec 转发到 GPU/云端机器</text>
+                  <text x="328" y="281" font-size="10.8" fill="var(--text-muted)">API 密钥与会话历史仍稳留本地电脑</text>
+                </g>
+
+                <g data-ops-card="vm">
+                  <rect class="node-box" x="592" y="218" width="260" height="74" rx="10" fill="var(--bg-surface)" stroke="var(--layer-evo)" stroke-width="2" />
+                  <text x="610" y="244" font-size="13" font-weight="700" fill="var(--text-primary)">③ 隔离：micro-VM / 容器</text>
+                  <text x="610" y="264" font-size="11.2" fill="var(--text-secondary)">例如 Gondolin 扩展把工具导进微型 VM</text>
+                  <text x="610" y="281" font-size="10.8" fill="var(--text-muted)">真硬件/OS 隔离，告别“假权限弹窗”</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="stepper-narrative">
+              <p class="stepper-step-desc" data-ops-desc style="margin-bottom: 0;"></p>
+            </div>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>这几个 <code>Operations</code> 接口真实方法签名到底有多短？</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <div class="code-card" style="margin-top: 0;">
+                <div class="code-header">
+                  <div class="code-header-left">
+                    <span>operations-contracts.pseudo.ts</span>
+                    <span class="code-kind-pill">真实接口提炼</span>
+                  </div>
+                  <button type="button" class="copy-btn" data-copy-code>复制</button>
+                </div>
+                <pre><code><span class="tok-kw">interface</span> <span class="tok-ty">WriteOperations</span> {
+  writeFile(absolutePath: <span class="tok-ty">string</span>, content: <span class="tok-ty">string</span>): <span class="tok-ty">Promise</span>&lt;<span class="tok-ty">void</span>&gt;;
+  mkdir(dir: <span class="tok-ty">string</span>): <span class="tok-ty">Promise</span>&lt;<span class="tok-ty">void</span>&gt;;
+}
+
+<span class="tok-kw">interface</span> <span class="tok-ty">EditOperations</span> {
+  readFile(absolutePath: <span class="tok-ty">string</span>): <span class="tok-ty">Promise</span>&lt;<span class="tok-ty">Buffer</span>&gt;;
+  writeFile(absolutePath: <span class="tok-ty">string</span>, content: <span class="tok-ty">string</span>): <span class="tok-ty">Promise</span>&lt;<span class="tok-ty">void</span>&gt;;
+  access(absolutePath: <span class="tok-ty">string</span>): <span class="tok-ty">Promise</span>&lt;<span class="tok-ty">void</span>&gt;;
+}
+
+<span class="tok-kw">interface</span> <span class="tok-ty">BashOperations</span> {
+  exec(command: <span class="tok-ty">string</span>, cwd: <span class="tok-ty">string</span>, opts: { onData, signal, timeout, env }): <span class="tok-ty">Promise</span>&lt;{ exitCode: <span class="tok-ty">number</span> | <span class="tok-kw">null</span> }&gt;;
+}</code></pre>
+              </div>
+              <p>每个接口只有 1～3 个最朴素的原语！另外 <code>ReadOperations</code> 还多了一个可选的 <code>createReadStream</code>——后端支持流式读取时就走省内存流式路径，不支持就退回 <code>readFile</code>。</p>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 5: Source Pointers & Summary
+             ================================================================ -->
+        <section class="section" id="sec-sources">
+          <h2><span class="section-num">05</span> Pi 源码指针与本课小结</h2>
+          <p>如果你想在 Pi 源码仓库里印证本课的 4 工具与 3 道工程防线，直接看 <code>packages/coding-agent/src/core/tools/</code> 下的这几个文件：</p>
+
+          <div class="source-list">
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/tools/index.ts</div>
+              <div class="source-desc">所有内置工具的统一导出工厂（<code>read / bash / edit / write</code> 默认主力 + 可选 <code>grep / find / ls / powershell</code>）。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/tools/truncate.ts</div>
+              <div class="source-desc"><code>DEFAULT_MAX_LINES = 2000</code>、<code>DEFAULT_MAX_BYTES = 50KB</code>，以及 <code>truncateHead</code> / <code>truncateTail</code>。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/tools/output-accumulator.ts</div>
+              <div class="source-desc"><code>bash</code> 输出的有界尾巴内存缓冲 + 超限自动流式落盘临时文件 + UTF-8 字符边界安全裁剪。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/tools/file-mutation-queue.ts</div>
+              <div class="source-desc">61 行极简代码：基于 <code>realpath</code> 的同文件异步互斥排队队列，异文件仍并行。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/tools/{read,edit,write,bash}.ts</div>
+              <div class="source-desc">各自的 <code>*Operations</code> 依赖注入接口、流式读取、BOM 保留、<code>prepareEditArguments</code> 容错与进程树清理。</div>
+            </div>
+          </div>
+
+          <div class="callout callout-invariant">
+            <div class="callout-title">本课 4 句大白话总结</div>
+            <ul>
+              <li><strong>工具做减法</strong>：<code>read / bash / edit / write</code> 4 个原语就够干完所有活，省下上下文预算也减少模型挑花眼；<code>edit</code> 用“原文唯一匹配”避开模型数错行号的老毛病。</li>
+              <li><strong>截断看场景</strong>：<code>read</code> <strong>保头</strong>（看开头结构 + 提示 <code>offset</code> 翻页），<code>bash</code> <strong>保尾</strong>（看末尾报错 + 全量落盘临时文件供按需回查）。</li>
+              <li><strong>并发防撞车</strong>：<code>withFileMutationQueue</code> 按 <code>realpath</code> 给每个文件发锁——<strong>同文件排队不丢改，异文件并行不拖慢</strong>。</li>
+              <li><strong>执行插插座</strong>：通过 1～4 个方法的 <code>Operations</code> 接口，一套工具逻辑就能零改动切到 SSH 或微型虚拟机沙箱。</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Lesson Footer Pager -->
+        <div class="lesson-pager">
+          <a class="pager-card" href="03-agent-core.html">
+            <span class="pager-label">← 上一课</span>
+            <span class="pager-title">第 03 课：agent-core 双层循环</span>
+          </a>
+          <a class="pager-card pager-next" href="05-session-context.html">
+            <span class="pager-label">下一课 →</span>
+            <span class="pager-title">第 05 课：树状会话与上下文工程</span>
+          </a>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script defer src="../assets/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      /* ====================================================================
+         LAB 1: Truncation Head vs Tail vs Single Long Line
+         ==================================================================== */
+      var truncCases = [
+        {
+          label: "① read 读 3000 行代码（保头）",
+          explain: "看源码文件时，最重要的信息（<code>import</code>、类定义、入口函数、顶层注释）通常都在<strong>开头</strong>。所以 <code>read</code> 用 <code>truncateHead</code>：保留最前面能塞下的完整行，截掉尾巴，并提醒模型用 <code>offset</code> 继续往下翻。",
+          rawHead: "原始文件内容（共 3000 行 / 118KB）",
+          rawBadge: "超过 2000 行 / 50KB",
+          rawText:
+            "   1 | import { Server } from './server';\n" +
+            "   2 | export class App {\n" +
+            "   3 |   constructor(config) { ... }\n" +
+            " ... |\n" +
+            "1850 |   // 中间业务逻辑...\n" +
+            " ... |\n" +
+            "2999 |   // 文件末尾辅助函数\n" +
+            "3000 | }",
+          outHead: "truncateHead() 返回给模型",
+          outBadge: "保头 ✓（假设 1400 行触发 50KB）",
+          outText:
+            "   1 | import { Server } from './server';\n" +
+            "   2 | export class App {\n" +
+            "   3 |   constructor(config) { ... }\n" +
+            " ... |\n" +
+            "1400 |   handleLogin() { ... }\n\n" +
+            "[Showing lines 1-1400 of 3000 (50.0KB limit).\n" +
+            " Use offset=1401 to continue.]"
+        },
+        {
+          label: "② bash 跑测试吐 3000 行日志（保尾）",
+          explain: "跑测试或打包时，前面 2800 行多半全是绿色的 <code>PASS</code> 废话，真正致命的 <strong>FAIL 报错栈和总结</strong>几乎全在<strong>最末尾</strong>！所以 <code>bash</code> 用 <code>truncateTail</code> 保住尾巴，并把完整日志存进临时文件。",
+          rawHead: "原始命令输出（共 3000 行 / 210KB）",
+          rawBadge: "超过 2000 行 / 50KB",
+          rawText:
+            "PASS test/a.test.ts\n" +
+            "PASS test/b.test.ts\n" +
+            "... (中间 2990 行全是构建/通过日志) ...\n" +
+            "FAIL test/auth.test.ts\n" +
+            "  Expected: 200, Received: 401\n" +
+            "  at login (src/auth.ts:42:11)\n" +
+            "Test Suites: 1 failed, 87 passed",
+          outHead: "truncateTail() + 临时文件落盘",
+          outBadge: "保尾 ✓（关键报错全留住）",
+          outText:
+            "... (前 1820 行已省略，完整输出已落盘)\n\n" +
+            "FAIL test/auth.test.ts\n" +
+            "  Expected: 200, Received: 401\n" +
+            "  at login (src/auth.ts:42:11)\n" +
+            "Test Suites: 1 failed, 87 passed\n\n" +
+            "[Showing lines 1821-3000 of 3000.\n" +
+            " Full output: /tmp/pi-output-xxx.log]"
+        },
+        {
+          label: "③ 极端：一行就超 50KB（如压缩 JS）",
+          explain: "如果某个文件只有 1 行但足足 200KB（典型如压缩后的 <code>bundle.min.js</code>）：<code>read</code> 的 <code>truncateHead</code> 会<strong>宁可不返回半截行</strong>（标 <code>firstLineExceedsLimit=true</code>）；而 <code>bash</code> 的 <code>truncateTail</code> 在末行就超限时，会<strong>特例截取最后 50KB</strong>（标 <code>lastLinePartial=true</code>），保证至少让模型看到最末尾的报错。",
+          rawHead: "单行 200KB 压缩文本",
+          rawBadge: "第 1 行就爆字节限制",
+          rawText:
+            "1 | !function(e,t){...200KB 无换行超长文本...TypeError: x is not a function}();",
+          outHead: "两种截断的边界差异",
+          outBadge: "防空返回 / 防半行",
+          outText:
+            "// read (truncateHead):\n" +
+            "content = \"\"\n" +
+            "firstLineExceedsLimit = true  // 不给半截残行，提醒用 bash/切片工具处理\n\n" +
+            "// bash (truncateTail):\n" +
+            "content = \"...最后 50KB: TypeError: x is not a function}();\"\n" +
+            "lastLinePartial = true        // 宁可切半行也要让你看到结尾报错!"
+        }
+      ];
+
+      (function initTruncLab() {
+        var root = document.getElementById("trunc-lab");
+        if (!root) return;
+        var tabsEl = root.querySelector("[data-tr-tabs]");
+        var explainEl = root.querySelector("[data-tr-explain]");
+        var rawHead = root.querySelector("[data-tr-raw-head]");
+        var rawBadge = root.querySelector("[data-tr-raw-badge]");
+        var rawEl = root.querySelector("[data-tr-raw]");
+        var outHead = root.querySelector("[data-tr-out-head]");
+        var outBadge = root.querySelector("[data-tr-out-badge]");
+        var outEl = root.querySelector("[data-tr-out]");
+
+        truncCases.forEach(function (c, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = c.label;
+          b.addEventListener("click", function () { render(i); });
+          tabsEl.appendChild(b);
+        });
+
+        function render(idx) {
+          var c = truncCases[idx];
+          tabsEl.querySelectorAll(".lab-tab").forEach(function (b, i) {
+            b.classList.toggle("is-active", i === idx);
+          });
+          explainEl.innerHTML = c.explain;
+          rawHead.textContent = c.rawHead;
+          rawBadge.textContent = c.rawBadge;
+          rawEl.textContent = c.rawText;
+          outHead.textContent = c.outHead;
+          outBadge.textContent = c.outBadge;
+          outEl.textContent = c.outText;
+        }
+        render(0);
+      })();
+
+      /* ====================================================================
+         LAB 2: File Mutation Queue Switcher (Unlocked vs Locked)
+         ==================================================================== */
+      var lockModes = [
+        {
+          id: "unlocked",
+          label: "✗ 没有文件锁（竞态覆盖灾难）",
+          desc: "如果同时放行，<code>#1 edit(\"app.ts\")</code> 和 <code>#2 edit(\"./app.ts\")</code> 都读到了旧版 <code>v1</code>。<code>#1</code> 先写回 <code>port=8080</code>，紧接着 <code>#2</code> 把基于旧版 <code>v1</code> 改出的文本整份写回——<strong><code>port=8080</code> 被神不知鬼不觉抹回了 3000，且全程没有任何报错！</strong>"
+        },
+        {
+          id: "locked",
+          label: "✓ Pi 的 realpath 互斥队列（排队 + 并行）",
+          desc: "<code>withFileMutationQueue</code> 先算出真实路径，发现 <code>app.ts</code> 和 <code>./app.ts</code> 是同一个文件 → 让 <code>#2</code> 老实排队等 <code>#1</code> 写完 <code>v2</code> 再去读 <code>v2</code> 写 <code>v3</code>，<strong>两处改动全保住</strong>！同时 <code>README.md</code> 是另一个文件（另一把锁），依然并行飞奔。"
+        }
+      ];
+
+      (function initLockLab() {
+        var root = document.getElementById("lock-lab");
+        if (!root) return;
+        var tabsEl = root.querySelector("[data-lock-tabs]");
+        var descEl = root.querySelector("[data-lock-desc]");
+        var views = root.querySelectorAll("[data-lock-view]");
+
+        lockModes.forEach(function (m, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = m.label;
+          b.addEventListener("click", function () { render(i); });
+          tabsEl.appendChild(b);
+        });
+
+        function render(idx) {
+          var m = lockModes[idx];
+          tabsEl.querySelectorAll(".lab-tab").forEach(function (b, i) {
+            b.classList.toggle("is-active", i === idx);
+          });
+          descEl.innerHTML = m.desc;
+          views.forEach(function (v) {
+            v.style.display = v.getAttribute("data-lock-view") === m.id ? "inline" : "none";
+          });
+        }
+        render(0);
+      })();
+
+      /* ====================================================================
+         LAB 3: Operations DI Backend Switcher
+         ==================================================================== */
+      var opsModes = [
+        {
+          id: "local",
+          label: "① 本机硬盘（默认）",
+          desc: "默认情况下插上的是 Node 的 <code>fs/promises</code> 和 <code>child_process.spawn</code>，零额外开销，直接以当前用户的操作系统权限读写本机文件、跑命令（超时或取消时会尽量杀掉整个进程树）。"
+        },
+        {
+          id: "ssh",
+          label: "② 远程机器（SSH）",
+          desc: "换一套 SSH <code>Operations</code> 插进去：<code>read / edit / write</code> 的 Diff、截断、文件锁全留在你本地跑，只有最终的读写和命令执行通过网络转发到远端服务器——<strong>API 密钥永远不用拷到远程服务器上</strong>。（第 08 课里的 <code>pi-env</code> 就是干这事的！）"
+        },
+        {
+          id: "vm",
+          label: "③ micro-VM / 容器隔离",
+          desc: "像官方推荐的 Gondolin 扩展：宿主进程保管密钥和对话，但把工具的 <code>Operations</code> 接到一个轻量 Linux 微型虚拟机里。模型哪怕发疯执行 <code>rm -rf /</code>，炸掉的也只是用完即扔的虚拟机——<strong>真正的操作系统级隔离</strong>。"
+        }
+      ];
+
+      (function initOpsLab() {
+        var root = document.getElementById("ops-lab");
+        if (!root) return;
+        var tabsEl = root.querySelector("[data-ops-tabs]");
+        var descEl = root.querySelector("[data-ops-desc]");
+        var cards = root.querySelectorAll("[data-ops-card]");
+
+        opsModes.forEach(function (m, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = m.label;
+          b.addEventListener("click", function () { render(i); });
+          tabsEl.appendChild(b);
+        });
+
+        function render(idx) {
+          var m = opsModes[idx];
+          tabsEl.querySelectorAll(".lab-tab").forEach(function (b, i) {
+            b.classList.toggle("is-active", i === idx);
+          });
+          descEl.innerHTML = m.desc;
+          cards.forEach(function (c) {
+            var active = c.getAttribute("data-ops-card") === m.id;
+            c.classList.toggle("svg-dimmed", !active);
+            c.classList.toggle("svg-active", active);
+          });
+        }
+        render(0);
+      })();
+    });
+  </script>
+</body>
+</html>

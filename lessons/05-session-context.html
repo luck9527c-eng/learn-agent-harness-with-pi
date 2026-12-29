@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 05 课：树状 JSONL 会话、非破坏性压缩与自愈恢复 — Pi Harness 架构精读</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <div class="sidebar-scrim"></div>
+  <div class="app-layout">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <a class="brand-link" href="../index.html">
+          <div class="brand-mark">π</div>
+          <div class="brand-text">
+            <strong>Pi Harness 架构精读</strong>
+            <span>基于 Pi 源码仓库提炼</span>
+          </div>
+        </a>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group-label">导航</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="../index.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">00</span>
+              <span class="nav-title">课程总览与路线图</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">经典四层主线</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="01-overview.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">01</span>
+              <span class="nav-title">全景鸟瞰与四层架构</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="02-pi-ai.html">
+              <span class="nav-dot dot-ai"></span>
+              <span class="nav-num">02</span>
+              <span class="nav-title">pi-ai 统一流式协议</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="03-agent-core.html">
+              <span class="nav-dot dot-agent"></span>
+              <span class="nav-num">03</span>
+              <span class="nav-title">agent-core 双层循环</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="04-tools.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">04</span>
+              <span class="nav-title">极简工具集与工程防线</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="05-session-context.html" class="active">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">05</span>
+              <span class="nav-title">树状会话与上下文工程</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="06-extensions-skills.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">06</span>
+              <span class="nav-title">扩展、Skills 与信任边界</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-tui"></span>
+              <span class="nav-num">07</span>
+              <span class="nav-title">多运行形态与 pi-tui 渲染</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">仓库演进地图</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-evo"></span>
+              <span class="nav-num">08</span>
+              <span class="nav-title">现代 Pi 演进与 12 包全景</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="page-toc">
+          <div class="nav-group-label">本课小节</div>
+          <ul class="page-toc-list">
+            <li><a href="#sec-jsonl-tree">1. 追加式 JSONL 会话树</a></li>
+            <li><a href="#sec-compaction">2. 非破坏性压缩 (Compaction)</a></li>
+            <li><a href="#sec-branch-summary">3. 切分支摘要 (LCA)</a></li>
+            <li><a href="#sec-self-heal">4. context_edit 与溢出自愈</a></li>
+            <li><a href="#sec-sources">5. 源码指针与一句话总结</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>第 05 / 08 课</span>
+        <span>Layer 3 · 会话与上下文</span>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" data-menu-toggle aria-label="打开菜单">☰</button>
+          <div class="breadcrumb">
+            <a href="../index.html">课程总览</a>
+            <span>/</span>
+            <strong>第 05 课 · Layer 3：树状会话与上下文工程</strong>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="theme-btn" data-theme-toggle>
+            <span data-theme-icon>☾</span>
+            <span data-theme-label>暗色模式</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Hero -->
+        <section class="lesson-hero">
+          <div class="lesson-eyebrow">
+            <span class="badge badge-neutral">第 05 课</span>
+            <span class="badge badge-coding">Layer 3 · pi-coding-agent（中）</span>
+            <span class="badge badge-neutral">JSONL 会话树 · 压缩 · 自愈重试</span>
+          </div>
+          <h1>树状 JSONL 会话、非破坏性压缩与溢出自愈</h1>
+          <p class="lesson-lead">
+            长对话写代码时一定会撞上两件事：<strong>① 想退回 3 轮前换个思路，但不想丢掉旧尝试；② 聊着聊着上下文窗口快爆了。</strong> 这一课我们看 Pi 怎么靠一条超朴素的总原则——<strong>“永远只往文件末尾追加，绝不删改历史”</strong>——同时解决分支回溯、上下文压缩、分支摘要和爆窗自愈。
+          </p>
+
+          <div class="hero-meta-grid">
+            <div class="hero-meta-card">
+              <div class="meta-label">核心理念</div>
+              <div class="meta-value">磁盘存“完整的历史树（Append-Only）”，发给模型的只是“当前枝条的投影”</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">本课 3 个交互实验台</div>
+              <div class="meta-value">可点击 JSONL 会话树 · Compaction 切点推演 · Overflow 自愈 5 步流</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">必带走的工程心法</div>
+              <div class="meta-value">id/parentId 建树 · 不切开 toolCall/Result · context_edit 逻辑隐藏</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 1: Append-Only JSONL Session Tree
+             ================================================================ -->
+        <section class="section" id="sec-jsonl-tree">
+          <h2><span class="section-num">01</span> 为什么不存成一个普通 JSON 数组？—— 追加式 JSONL 会话树</h2>
+          <p>
+            最直观存聊天记录的办法是写一个 <code>chat.json</code> 数组 <code>[msg1, msg2, msg3]</code>。但它很快会撞上两个毛病：
+          </p>
+          <ul>
+            <li><strong>重写脆弱</strong>：每多说一句话都得把整个大文件从头重写一遍，聊长了又慢，中途断电还容易写坏成半截非法 JSON。</li>
+            <li><strong>回溯即毁灭</strong>：如果你想回到第 2 轮改个提问重来，只能把后面的 <code>msg3..msg10</code> 覆盖删掉，刚才试过的思路全没了。</li>
+          </ul>
+
+          <div class="analogy-box">
+            <div class="analogy-icon">🌳</div>
+            <p>
+              <strong>生活类比：Git 提交树 + 账本（只许追加，不许撕页）。</strong><br />
+              Pi 用 <strong>JSONL</strong>（一行一个独立 JSON 对象），每条记录只有两个小字段：自己的 <code>id</code> 和爸爸的 <code>parentId</code>。新消息永远只往文件<strong>最后一行追加</strong>；想从旧节点重新出发？只需让新记录的 <code>parentId</code> 指向那个旧节点——<strong>在同一份文件里瞬间长出一条新分支，旧分支一个字不删！</strong>
+            </p>
+          </div>
+
+          <h3>亲手点一下：切换树上的“当前位置（Leaf）”，看看发给模型的历史怎么变！</h3>
+          <p>
+            下面是一份真实缩微版的 Pi 会话树。<strong>点击任意节点</strong>（尤其是 <code>#3</code>、<code>#5</code>、<code>#6</code> 或 <code>#7</code>），对比左侧“硬盘里躺着的全部记录”和右侧“实际发给大模型的线性上下文”：
+          </p>
+
+          <!-- INTERACTIVE LAB 1: Clickable JSONL Session Tree -->
+          <div class="diagram-card" id="tree-lab">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">SESSION TREE · 点击切换分支</span>
+                <h3 class="diagram-title">图 1：点击任意树节点，实时查看 JSONL 存储 vs 发给大模型的投影</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 265" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="可点击的 Pi JSONL 会话树">
+                <rect x="6" y="6" width="868" height="253" rx="12" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Edges -->
+                <line x1="126" y1="88" x2="180" y2="88" stroke="var(--border-strong)" stroke-width="2" />
+                <line x1="296" y1="88" x2="350" y2="88" stroke="var(--border-strong)" stroke-width="2" />
+                <!-- Branch A (upper) from #3 -> #4 -> #5 -->
+                <line x1="466" y1="88" x2="520" y2="88" stroke="var(--border-strong)" stroke-width="2" />
+                <line x1="636" y1="88" x2="690" y2="88" stroke="var(--border-strong)" stroke-width="2" />
+                <!-- Branch B (lower) from #3 -> #6 -> #7 -->
+                <path d="M 408 118 L 408 186 L 520 186" fill="none" stroke="var(--border-strong)" stroke-width="2" />
+                <line x1="636" y1="186" x2="690" y2="186" stroke="var(--border-strong)" stroke-width="2" />
+
+                <!-- Branch Labels -->
+                <text x="748" y="45" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text-muted)">分支 A（原尝试）</text>
+                <text x="748" y="236" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--layer-coding)">分支 B（/tree 新方案）</text>
+
+                <!-- Node #1 -->
+                <g class="svg-clickable" data-tree-id="n1">
+                  <rect class="node-box" x="24" y="60" width="102" height="56" rx="8" fill="var(--bg-surface)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <text x="75" y="83" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-primary)">#1 user</text>
+                  <text x="75" y="102" text-anchor="middle" font-size="10.2" fill="var(--text-muted)">帮我选缓存</text>
+                </g>
+
+                <!-- Node #2 -->
+                <g class="svg-clickable" data-tree-id="n2">
+                  <rect class="node-box" x="180" y="60" width="116" height="56" rx="8" fill="var(--bg-surface)" stroke="var(--layer-ai)" stroke-width="1.8" />
+                  <text x="238" y="83" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-primary)">#2 assistant</text>
+                  <text x="238" y="102" text-anchor="middle" font-size="10.2" fill="var(--text-muted)">对比 Redis/内存</text>
+                </g>
+
+                <!-- Node #3 (Branch Point!) -->
+                <g class="svg-clickable" data-tree-id="n3">
+                  <rect class="node-box" x="350" y="60" width="116" height="56" rx="8" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="2" />
+                  <text x="408" y="83" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-coding)">#3 user (分叉)</text>
+                  <text x="408" y="102" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">先实现方案</text>
+                </g>
+
+                <!-- Node #4 -->
+                <g class="svg-clickable" data-tree-id="n4">
+                  <rect class="node-box" x="520" y="60" width="116" height="56" rx="8" fill="var(--bg-surface)" stroke="var(--layer-ai)" stroke-width="1.8" />
+                  <text x="578" y="83" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-primary)">#4 assistant</text>
+                  <text x="578" y="102" text-anchor="middle" font-size="10.2" fill="var(--text-muted)">接了 Redis</text>
+                </g>
+
+                <!-- Node #5 -->
+                <g class="svg-clickable" data-tree-id="n5">
+                  <rect class="node-box" x="690" y="60" width="116" height="56" rx="8" fill="var(--bg-surface)" stroke="var(--layer-evo)" stroke-width="1.8" />
+                  <text x="748" y="83" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-primary)">#5 user</text>
+                  <text x="748" y="102" text-anchor="middle" font-size="10.2" fill="var(--layer-evo)">部署太重了</text>
+                </g>
+
+                <!-- Node #6 (Branch Summary) -->
+                <g class="svg-clickable" data-tree-id="n6">
+                  <rect class="node-box" x="520" y="158" width="116" height="56" rx="8" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="1.8" />
+                  <text x="578" y="181" text-anchor="middle" font-size="11" font-weight="700" fill="var(--layer-agent)">#6 branch_sum</text>
+                  <text x="578" y="200" text-anchor="middle" font-size="10" fill="var(--text-secondary)">汇总 #4-#5 结论</text>
+                </g>
+
+                <!-- Node #7 -->
+                <g class="svg-clickable" data-tree-id="n7">
+                  <rect class="node-box" x="690" y="158" width="116" height="56" rx="8" fill="var(--bg-surface)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <text x="748" y="181" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text-primary)">#7 user</text>
+                  <text x="748" y="200" text-anchor="middle" font-size="10.2" fill="var(--text-muted)">改用内存缓存</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="lab-body" style="border-top: 1px solid var(--border);">
+              <p class="lab-explain" data-tree-explain></p>
+              <div class="lab-split">
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span>硬盘上的 session.jsonl（永不删除任何一行）</span>
+                    <span class="status-pill status-warn">共 7 行</span>
+                  </div>
+                  <pre data-tree-jsonl></pre>
+                </div>
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span data-tree-proj-head>投影：实际发给 LLM 的历史</span>
+                    <span class="status-pill status-ok" data-tree-proj-badge>选中分支</span>
+                  </div>
+                  <pre data-tree-proj></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <h3>顺便分清 3 个常用会话命令的本质区别</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>命令</th>
+                  <th>改哪份文件</th>
+                  <th>适合什么时候用</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>/tree</code></td>
+                  <td><strong>同一个</strong> <code>.jsonl</code> 文件内换个 <code>parentId</code> 开新枝</td>
+                  <td>想保留相关备选思路，随时能回头切换对比</td>
+                </tr>
+                <tr>
+                  <td><code>/fork</code></td>
+                  <td>从某个较早的用户消息<strong>拷出一份新会话文件</strong></td>
+                  <td>新方向已经演变成另一件完全独立的工作</td>
+                </tr>
+                <tr>
+                  <td><code>/clone</code></td>
+                  <td>把当前活跃分支完整<strong>复制到一份新会话文件</strong></td>
+                  <td>想在当前进度上留个独立副本继续折腾</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>除了对话消息，<code>session.jsonl</code> 里还会记哪些条目？</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <p>所有条目都长着统一的 <code>{ type, id, parentId, timestamp }</code> 外壳，常见类型有：</p>
+              <ul>
+                <li><code>model_change</code> / <code>thinking_level_change</code>：中途换模型、调思考强度（回到旧分支时自动恢复那条枝条当时的选择！）。</li>
+                <li><code>usage</code>：不算进对话上下文、只用来记账的消耗记录（比如缓存预热）。</li>
+                <li><code>custom</code> vs <code>custom_message</code>：前者只给扩展存状态（<strong>不发给模型</strong>），后者才参与模型上下文。</li>
+                <li><code>label</code> / <code>session_info</code>：书签标记与会话标题。</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 2: Non-Destructive Compaction
+             ================================================================ -->
+        <section class="section" id="sec-compaction">
+          <h2><span class="section-num">02</span> 非破坏性压缩（Compaction）：窗口快满了，怎么腾地方又不丢原记录？</h2>
+          <p>
+            哪怕你只沿着一条直线聊，几百轮读写代码下来，上下文早晚逼近模型的上限（比如 200K tokens）。
+          </p>
+          <p>
+            <strong>什么时候触发自动压缩？</strong>Pi 用一个超好懂的公式（就像开车油表还剩一格就要找加油站）：
+          </p>
+          <p style="text-align: center; font-size: 15px;">
+            <code>当前上下文 Token 数 &gt; contextWindow - reserveTokens</code>（默认 <code>reserveTokens = 16,384</code>）
+          </p>
+          <p>
+            为什么要留 <code>16,384</code> tokens 的缓冲？因为<strong>“写摘要”本身也要调一次大模型</strong>——如果真等到窗口 100% 塞满才压缩，连发摘要请求的空间都没了！
+          </p>
+
+          <!-- INTERACTIVE LAB 2: Compaction Cut-Point & Split Turn -->
+          <div class="lab-card" id="cmp-lab">
+            <div class="lab-header">
+              <div class="lab-title-wrap">
+                <span class="diagram-type-pill">INTERACTIVE LAB 2 · 压缩切点</span>
+                <h3 class="lab-title">实验台 2：3 种真实压缩场景 — 切在哪？磁盘怎么存？模型看到啥？</h3>
+              </div>
+            </div>
+
+            <div class="lab-tabs" data-cmp-tabs></div>
+
+            <div class="lab-body">
+              <p class="lab-explain" data-cmp-explain></p>
+
+              <div class="cache-strip" data-cmp-strip></div>
+
+              <div class="lab-pane" style="margin-top: 14px;">
+                <div class="lab-pane-head">
+                  <span data-cmp-view-head>压缩后实际发给 LLM 的序列</span>
+                  <span class="status-pill status-ok" data-cmp-view-badge>原条目一个未删 ✓</span>
+                </div>
+                <pre data-cmp-view></pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout callout-why">
+            <div class="callout-title">死规矩：绝对不能从 <code>toolResult</code> 中间切一刀！</div>
+            <p>
+              从后往前凑够最近 <code>keepRecentTokens</code>（默认 <code>20,000</code>）后，切点只能落在 <strong>user / assistant / bashExecution / custom_message</strong> 上，<strong>绝不能落在 <code>toolResult</code> 上</strong>——否则助手发的 <code>toolCall</code> 被压掉了，留下的 <code>toolResult</code> 就成了“有回答没提问”的孤儿，发给 API 立刻报 HTTP 400！
+            </p>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span><code>CompactionEntry</code> 长什么样？为什么它还会累计“读过/改过哪些文件”？</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <div class="code-card" style="margin-top: 0;">
+                <div class="code-header">
+                  <div class="code-header-left">
+                    <span>compaction-entry.json</span>
+                    <span class="code-kind-pill">真实结构示意</span>
+                  </div>
+                </div>
+                <pre><code>{
+  <span class="tok-str">"type"</span>: <span class="tok-str">"compaction"</span>,
+  <span class="tok-str">"id"</span>: <span class="tok-str">"e10"</span>, <span class="tok-str">"parentId"</span>: <span class="tok-str">"e9"</span>,
+  <span class="tok-str">"summary"</span>: <span class="tok-str">"目标：重构登录模块... 已完成：... 下一步：..."</span>,
+  <span class="tok-str">"firstKeptEntryId"</span>: <span class="tok-str">"e4"</span>,      <span class="tok-cm">// 从 e4 开始的原消息原样保留！</span>
+  <span class="tok-str">"tokensBefore"</span>: <span class="tok-num">185420</span>,
+  <span class="tok-str">"systemMessage"</span>: { ... },        <span class="tok-cm">// 记录压缩那一刻完整的提示词与工具快照</span>
+  <span class="tok-str">"details"</span>: {
+    <span class="tok-str">"readFiles"</span>: [<span class="tok-str">"src/auth.ts"</span>],
+    <span class="tok-str">"modifiedFiles"</span>: [<span class="tok-str">"src/login.ts"</span>]
+  }
+}</code></pre>
+              </div>
+              <p>这样哪怕连续压缩了 5 次，Pi 也能把前几次读过/改过的文件清单一路累计继承下去，避免模型压缩完失忆忘了自己刚才改过哪个文件！同时摘要请求会关闭 Prompt Cache 写入，因为一次性摘要提示词不会再复用。</p>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 3: Branch Summarization (LCA)
+             ================================================================ -->
+        <section class="section" id="sec-branch-summary">
+          <h2><span class="section-num">03</span> 切分支不想白忙活：LCA 分支摘要（Branch Summarization）</h2>
+          <p>
+            回到第 1 节那棵树：你在分支 A（<code>A → B → C → D</code>）里试了半天 Redis，踩了一堆坑后发现“部署太重了”。于是你用 <code>/tree</code> 切到分支 B（<code>A → E → F</code>）打算改用内存缓存。
+          </p>
+          <p>
+            如果你<strong>什么都不带</strong>切过去，模型会完全不知道你刚才在分支 A 踩过什么坑；如果你把 B、C、D 全拷过去，又太占上下文。Pi 的做法非常聪明——<strong>找最近公共祖先（LCA）</strong>：
+          </p>
+
+          <div class="diagram-card">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">LCA · 分支汇总</span>
+                <h3 class="diagram-title">图 2：从旧叶节点 D 切向新节点 F — 只摘要“分叉点 A 之后”那段弃用路径</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 220" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="LCA 最近公共祖先分支摘要示意图">
+                <rect x="6" y="6" width="868" height="208" rx="12" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Left: Before -->
+                <text x="200" y="34" text-anchor="middle" font-size="12" font-weight="800" fill="var(--text-primary)">① 切换前：找到公共祖先 A</text>
+
+                <circle cx="64" cy="112" r="22" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="2" />
+                <text x="64" y="117" text-anchor="middle" font-size="13" font-weight="800" fill="var(--layer-coding)">A</text>
+                <text x="64" y="150" text-anchor="middle" font-size="10" fill="var(--layer-coding)">LCA 公共祖先</text>
+
+                <!-- Old Branch B-C-D -->
+                <line x1="86" y1="100" x2="128" y2="76" stroke="var(--layer-evo)" stroke-width="2" />
+                <rect x="132" y="54" width="166" height="42" rx="8" fill="var(--layer-evo-soft)" stroke="var(--layer-evo)" stroke-dasharray="5 3" stroke-width="1.6" />
+                <text x="215" y="79" text-anchor="middle" font-size="12" font-weight="700" fill="var(--layer-evo)">B ── C ── D（弃用旧枝）</text>
+                <text x="215" y="45" text-anchor="middle" font-size="10" fill="var(--layer-evo)">只收集这一段送去总结!</text>
+
+                <!-- Target Branch E-F -->
+                <line x1="86" y1="124" x2="128" y2="148" stroke="var(--layer-agent)" stroke-width="2" />
+                <rect x="132" y="132" width="128" height="40" rx="8" fill="var(--bg-surface)" stroke="var(--layer-agent)" stroke-width="1.6" />
+                <text x="196" y="156" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)">E ── F（目标）</text>
+
+                <!-- Transition Arrow -->
+                <line x1="336" y1="112" x2="394" y2="112" stroke="var(--text-muted)" stroke-width="2.5" />
+                <polygon points="394,106 406,112 394,118" fill="var(--text-muted)" />
+                <text x="370" y="98" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text-muted)">LLM 摘要</text>
+
+                <!-- Right: After -->
+                <text x="640" y="34" text-anchor="middle" font-size="12" font-weight="800" fill="var(--text-primary)">② 切换后：把经验浓缩挂在新枝末端</text>
+
+                <circle cx="460" cy="112" r="22" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="2" />
+                <text x="460" y="117" text-anchor="middle" font-size="13" font-weight="800" fill="var(--layer-coding)">A</text>
+
+                <line x1="482" y1="100" x2="524" y2="76" stroke="var(--border-strong)" stroke-width="1.6" />
+                <rect x="528" y="54" width="150" height="40" rx="8" fill="var(--bg-surface)" stroke="var(--border-strong)" />
+                <text x="603" y="78" text-anchor="middle" font-size="11.5" fill="var(--text-muted)">B ── C ── D（仍保留）</text>
+
+                <line x1="482" y1="124" x2="524" y2="148" stroke="var(--layer-agent)" stroke-width="2" />
+                <rect x="528" y="132" width="106" height="40" rx="8" fill="var(--bg-surface)" stroke="var(--layer-agent)" stroke-width="1.6" />
+                <text x="581" y="156" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)">E ── F</text>
+
+                <line x1="634" y1="152" x2="660" y2="152" stroke="var(--layer-agent)" stroke-width="2" />
+                <rect x="664" y="128" width="184" height="48" rx="8" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="2" />
+                <text x="756" y="149" text-anchor="middle" font-size="11" font-weight="800" fill="var(--layer-agent)">[branch_summary of B,C,D]</text>
+                <text x="756" y="166" text-anchor="middle" font-size="10" fill="var(--text-secondary)">新叶节点 · 带着旧枝教训继续</text>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 4: context_edit & Overflow Recovery Ordering
+             ================================================================ -->
+        <section class="section" id="sec-self-heal">
+          <h2><span class="section-num">04</span> 万一还是爆窗了怎么办？—— <code>context_edit</code> 逻辑隐藏 + 自愈重试</h2>
+          <p>
+            有时候哪怕有自动压缩，某次发出去的请求还是可能意外撞上<strong>上下文溢出（Context Overflow）</strong>或者<strong>可恢复的截断（<code>stopReason: "length"</code>）</strong>。
+          </p>
+          <p>
+            如果直接把刚才那条失败记录从文件里删掉，就违背了“账本永不撕页”的原则，账单统计和排错导出也全乱了。所以 Pi 又发明了一个特别轻巧的条目——<strong><code>context_edit</code></strong>：
+          </p>
+
+          <div class="analogy-box">
+            <div class="analogy-icon">🔖</div>
+            <p>
+              <strong>生活类比：在书页上贴一张“跳过这一页”的便利贴，而不是把纸撕掉。</strong><br />
+              <code>{"type": "context_edit", "targetId": "e9", "replacement": null}</code><br />
+              它只往文件末尾追加一行便利贴。之后发给模型的投影会跳过 <code>e9</code>（也可以传新内容替换 <code>e9</code>）；但原始历史、费用统计、导出和历史搜索依然能看见完整的 <code>e9</code>，切回便利贴之前的分支 <code>e9</code> 又会重新出现！
+            </p>
+          </div>
+
+          <h3>爆窗自愈的严格 5 步顺序（点击逐步看）</h3>
+          <div class="diagram-card" id="heal-stepper">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">RECOVERY · 单步推演</span>
+                <h3 class="diagram-title">图 3：Overflow / Length 自愈重试的精确时序</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 155" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Overflow 自愈重试五步流程图">
+                <defs>
+                  <marker id="hl-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-coding)" />
+                  </marker>
+                </defs>
+                <rect x="6" y="6" width="868" height="143" rx="12" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <g data-step-group="1">
+                  <rect x="24" y="42" width="144" height="72" rx="9" fill="var(--layer-evo-soft)" stroke="var(--layer-evo)" stroke-width="1.8" />
+                  <text x="96" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-evo)">① 失败轮次落盘</text>
+                  <text x="96" y="88" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">如实记录 overflow</text>
+                  <text x="96" y="103" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">或 length 助手消息</text>
+                </g>
+
+                <g data-step-group="2">
+                  <line data-flow-line x1="168" y1="78" x2="192" y2="78" stroke="var(--layer-coding)" stroke-width="2" marker-end="url(#hl-arr)" />
+                  <rect x="198" y="42" width="144" height="72" rx="9" fill="var(--bg-surface)" stroke="var(--layer-agent)" stroke-width="1.8" />
+                  <text x="270" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-agent)">② 正常派发收尾事件</text>
+                  <text x="270" y="88" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">turn_end → agent_end</text>
+                  <text x="270" y="103" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">订阅者可见完整过程</text>
+                </g>
+
+                <g data-step-group="3">
+                  <line data-flow-line x1="342" y1="78" x2="366" y2="78" stroke="var(--layer-coding)" stroke-width="2" marker-end="url(#hl-arr)" />
+                  <rect x="372" y="42" width="144" height="72" rx="9" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <text x="444" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-coding)">③ 贴“跳过”便利贴</text>
+                  <text x="444" y="88" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">追加 context_edit</text>
+                  <text x="444" y="103" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">隐藏刚才失败那次尝试</text>
+                </g>
+
+                <g data-step-group="4">
+                  <line data-flow-line x1="516" y1="78" x2="540" y2="78" stroke="var(--layer-coding)" stroke-width="2" marker-end="url(#hl-arr)" />
+                  <rect x="546" y="42" width="144" height="72" rx="9" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="1.8" />
+                  <text x="618" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-ai)">④ 自动压缩腾地方</text>
+                  <text x="618" y="88" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">跑压缩钩子并写入</text>
+                  <text x="618" y="103" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">新的 CompactionEntry</text>
+                </g>
+
+                <g data-step-group="5">
+                  <line data-flow-line x1="690" y1="78" x2="714" y2="78" stroke="var(--layer-coding)" stroke-width="2" marker-end="url(#hl-arr)" />
+                  <rect x="720" y="42" width="136" height="72" rx="9" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="2" />
+                  <text x="788" y="68" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--layer-agent)">⑤ 新鲜重试 ✓</text>
+                  <text x="788" y="88" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">基于修好的投影</text>
+                  <text x="788" y="103" text-anchor="middle" font-size="10.2" fill="var(--text-secondary)">发起干净的新一轮</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="stepper-controls">
+              <div class="stepper-pills" data-step-pills></div>
+              <div class="stepper-buttons">
+                <button type="button" class="diagram-btn" data-step-prev>← 上一步</button>
+                <button type="button" class="diagram-btn primary" data-step-next>下一步 →</button>
+                <button type="button" class="diagram-btn" data-step-reset>重置</button>
+              </div>
+            </div>
+
+            <div class="stepper-narrative">
+              <div class="stepper-step-head">
+                <span class="badge badge-coding" data-step-badge>Step 1</span>
+                <h4 class="stepper-step-title" data-step-title></h4>
+              </div>
+              <p class="stepper-step-desc" data-step-desc></p>
+              <div class="stepper-state-box" data-step-state></div>
+            </div>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>系统提示词怎么配合缓存？—— 分段式 <code>sections</code> 与增量 Diff</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <p>
+                在 <code>packages/coding-agent/src/core/system-prompt.ts</code> 里，Pi 把系统提示词拆成了 8 块带 XML 标签的独立积木：<code>preamble</code>（身份）、<code>tools</code>（工具简介）、<code>rules</code>（规则）、<code>docs</code>（文档位置）、<code>addendum</code>（用户附加）、<code>project_context</code>（项目说明）、<code>skills</code>（技能目录）、<code>cwd</code>（当前目录）。
+              </p>
+              <p>
+                一旦某一项中途变了（比如新加载了一个 skill），<code>diffSystemPromptSections()</code> 只把<strong>变了的那一块</strong>放进末尾 <code>SystemMessage.sections</code> 补丁里（删掉就设为 <code>null</code>），无缝对接第 02 课学过的前缀缓存保护！
+              </p>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 5: Source Pointers & Summary
+             ================================================================ -->
+        <section class="section" id="sec-sources">
+          <h2><span class="section-num">05</span> Pi 源码指针与本课小结</h2>
+          <p>想在 Pi 源码仓库里印证本课的树结构与压缩逻辑，顺着下面 5 个文件看最省力：</p>
+
+          <div class="source-list">
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/docs/session-format.md</div>
+              <div class="source-desc">JSONL 会话文件全部条目类型、版本号演进（v1 → v2 树 → v3）与投影规则总纲。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/session-manager.ts</div>
+              <div class="source-desc">追加式持久化、<code>buildContextEntries()</code> 与 <code>buildSessionProjection()</code> 实现。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/compaction/compaction.ts</div>
+              <div class="source-desc"><code>reserveTokens=16384</code> / <code>keepRecentTokens=20000</code>、切点规则、Split Turn 与文件累计追踪。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/compaction/branch-summarization.ts</div>
+              <div class="source-desc">从新旧叶子寻找最近公共祖先（LCA）并汇总被弃用分支。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/src/core/system-prompt.ts</div>
+              <div class="source-desc">8 段结构化 System Prompt 与 <code>diffSystemPromptSections()</code> 增量补丁。</div>
+            </div>
+          </div>
+
+          <div class="callout callout-invariant">
+            <div class="callout-title">本课 4 句大白话总结</div>
+            <ul>
+              <li><strong>账本只增不删</strong>：JSONL 每行用 <code>id + parentId</code> 串成一棵树，<code>/tree</code> 开新枝零拷贝、旧思路永不丢失。</li>
+              <li><strong>压缩留原件</strong>：在超过 <code>window - 16K</code> 时往前找最近 <code>20K</code> 的安全切点（<strong>绝不切断 toolCall 与 toolResult</strong>），只追加一条 <code>compaction</code> 摘要。</li>
+              <li><strong>换枝带教训</strong>：通过 LCA 找到分叉点，把弃用那一段浓缩成 <code>branch_summary</code> 挂到新枝末端。</li>
+              <li><strong>爆窗贴便利贴</strong>：用 <code>context_edit</code> 逻辑隐藏失败尝试，再压缩、再重试——原始账单与排查证据依旧完好无损。</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Lesson Footer Pager -->
+        <div class="lesson-pager">
+          <a class="pager-card" href="04-tools.html">
+            <span class="pager-label">← 上一课</span>
+            <span class="pager-title">第 04 课：极简工具集与工程防线</span>
+          </a>
+          <a class="pager-card pager-next" href="06-extensions-skills.html">
+            <span class="pager-label">下一课 →</span>
+            <span class="pager-title">第 06 课：扩展、Skills 与信任边界</span>
+          </a>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script defer src="../assets/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      /* ====================================================================
+         LAB 1: Clickable JSONL Session Tree
+         ==================================================================== */
+      var jsonlRows = [
+        { id: "n1", line: '{"id":"1","parentId":null,"role":"user","text":"帮我选缓存"}' },
+        { id: "n2", line: '{"id":"2","parentId":"1","role":"assistant","text":"对比 Redis/内存"}' },
+        { id: "n3", line: '{"id":"3","parentId":"2","role":"user","text":"先实现方案"}' },
+        { id: "n4", line: '{"id":"4","parentId":"3","role":"assistant","text":"接了 Redis"}' },
+        { id: "n5", line: '{"id":"5","parentId":"4","role":"user","text":"部署太重了"}' },
+        { id: "n6", line: '{"id":"6","parentId":"3","type":"branch_summary","fromId":"5"}' },
+        { id: "n7", line: '{"id":"7","parentId":"6","role":"user","text":"改用内存缓存"}' }
+      ];
+
+      var treePaths = {
+        n1: { path: ["n1"], note: "当前叶子停在 <strong>#1</strong>：只有最初这一句提问。" },
+        n2: { path: ["n1", "n2"], note: "当前叶子停在 <strong>#2</strong>：沿 <code>parentId</code> 往上回溯到根，共 2 条。" },
+        n3: { path: ["n1", "n2", "n3"], note: "当前叶子停在<strong>分叉点 #3</strong>：文件里虽然已经有 #4–#7，但从 #3 往回走只看得到 #1→#2→#3。" },
+        n4: { path: ["n1", "n2", "n3", "n4"], note: "当前叶子在<strong>分支 A 的 #4</strong>：看不到分支 B 的 #6–#7。" },
+        n5: { path: ["n1", "n2", "n3", "n4", "n5"], note: "当前叶子在<strong>分支 A 末端 #5</strong>：完整看到 Redis 尝试与“部署太重了”的反馈。" },
+        n6: { path: ["n1", "n2", "n3", "n6"], note: "当前叶子在<strong>分支 B 的 #6</strong>：从 #3 分叉过来，直接带着 #4–#5 的浓缩摘要，跳过冗长过程。" },
+        n7: { path: ["n1", "n2", "n3", "n6", "n7"], note: "当前叶子在<strong>分支 B 末端 #7</strong>：模型看到的是 <code>#1 → #2 → #3 → [Redis 尝试摘要] → 改用内存缓存</code>——两条分支在同一份文件里和平共处！" }
+      };
+
+      (function initTreeLab() {
+        var root = document.getElementById("tree-lab");
+        if (!root) return;
+        var nodes = root.querySelectorAll("[data-tree-id]");
+        var explainEl = root.querySelector("[data-tree-explain]");
+        var jsonlEl = root.querySelector("[data-tree-jsonl]");
+        var projEl = root.querySelector("[data-tree-proj]");
+        var projBadge = root.querySelector("[data-tree-proj-badge]");
+
+        function select(id) {
+          var info = treePaths[id];
+          if (!info) return;
+          explainEl.innerHTML = info.note;
+          projBadge.textContent = "发给模型 " + info.path.length + " 条";
+
+          nodes.forEach(function (g) {
+            var gid = g.getAttribute("data-tree-id");
+            var inPath = info.path.indexOf(gid) !== -1;
+            g.classList.toggle("is-selected", gid === id);
+            g.classList.toggle("svg-dimmed", !inPath);
+            g.classList.toggle("svg-active", inPath);
+          });
+
+          jsonlEl.innerHTML = jsonlRows.map(function (r) {
+            var inPath = info.path.indexOf(r.id) !== -1;
+            return inPath
+              ? '<span class="diff-line-good">' + r.line + '</span>'
+              : '<span style="opacity:0.5">' + r.line + '</span>\n';
+          }).join("").replace(/\n$/, "");
+
+          projEl.innerHTML = info.path.map(function (pid) {
+            var row = jsonlRows.find(function (r) { return r.id === pid; });
+            return '<span class="diff-line-good">' + row.line + '</span>';
+          }).join("");
+        }
+
+        nodes.forEach(function (g) {
+          g.addEventListener("click", function () { select(g.getAttribute("data-tree-id")); });
+        });
+        select("n7");
+      })();
+
+      /* ====================================================================
+         LAB 2: Compaction Scenarios
+         ==================================================================== */
+      var cmpCases = [
+        {
+          label: "① 常规压缩（切在 user 边界）",
+          explain: "从末尾往前累加估算 token，凑够最近保留额度（默认 <code>20K</code>）停在 <code>#4 user</code>。<strong>#1–#3 被总结进一条追加的 <code>compaction</code> 记录</strong>，<code>#4–#6</code> 原样保留——硬盘上 #1–#3 一个字都没删！",
+          slots: [
+            { idx: "#1..#3", text: "usr + ass + tool（老对话，共 165K tokens）", kind: "miss", tag: "被摘要替换" },
+            { idx: "#4..#6", text: "usr + ass + tool（最近 20K tokens，从 firstKeptEntryId=#4 起）", kind: "hit", tag: "原样保留 ✓" },
+            { idx: "#7", text: "追加 compaction: { summary: \"...\", firstKeptEntryId: \"#4\" }", kind: "new", tag: "新追加条目" }
+          ],
+          viewHead: "压缩后发给 LLM 的上下文（大幅瘦身！）",
+          viewText: "[systemPrompt (最新快照)]\n[摘要消息: #1..#3 的结构化总结 + 读/改过的文件清单]\n#4 usr (原封不动)\n#5 ass (原封不动)\n#6 toolResult (原封不动)"
+        },
+        {
+          label: "② 超长单轮 (Split Turn 双段合并)",
+          explain: "假如用户只提了<strong>1 个超大需求</strong>，AI 连续调了 30 次工具全挤在同一轮里超过了 <code>20K</code>，切点只能落在该轮中间的某个 <code>assistant</code> 上（绝不落在 toolResult 上）。Pi 会把“更早历史”和“本轮前半截”<strong>分别总结再合并</strong>！",
+          slots: [
+            { idx: "#1..#2", text: "更早的历史对话（无或若干轮）", kind: "miss", tag: "总结①：历史摘要" },
+            { idx: "#3..#5", text: "同一轮的前半截（usr → ass → tool）", kind: "miss", tag: "总结②：本轮前缀" },
+            { idx: "#6..#7", text: "同一轮的最近部分（从 ass #6 起保留）", kind: "hit", tag: "原样保留 ✓" }
+          ],
+          viewHead: "合并后的上下文视角",
+          viewText: "[systemPrompt]\n[合并摘要 = 历史摘要 + 本轮前半截进度]\n#6 assistant (原封不动)\n#7 toolResult (原封不动)"
+        },
+        {
+          label: "③ 二次压缩：怎么避免越压越忘？",
+          explain: "第 2 次触发压缩时，Pi 不会傻傻只从上一条 <code>compaction</code> 条目往后算——而是<strong>从上次保留的 <code>firstKeptEntryId</code> 重新开始扫</strong>，并把上次的旧摘要一并喂给模型做迭代更新，所以上次留下的 <code>#4–#6</code> 也会被稳稳总结进去！",
+          slots: [
+            { idx: "上次 cmp", text: "把上次 summary 当作“已有背景”传入", kind: "new", tag: "迭代继承" },
+            { idx: "#4..#6", text: "上次保留、这次变老的消息（重新纳入总结范围）", kind: "miss", tag: "纳入本次总结" },
+            { idx: "#8..#10", text: "最新的 20K tokens", kind: "hit", tag: "本次原样保留 ✓" }
+          ],
+          viewHead: "二次压缩后的上下文",
+          viewText: "[systemPrompt]\n[迭代更新后的总摘要（含第 1 次 + 第 2 次 + 累计文件列表）]\n#8..#10 最新对话（原封不动）"
+        }
+      ];
+
+      (function initCmpLab() {
+        var root = document.getElementById("cmp-lab");
+        if (!root) return;
+        var tabsEl = root.querySelector("[data-cmp-tabs]");
+        var explainEl = root.querySelector("[data-cmp-explain]");
+        var stripEl = root.querySelector("[data-cmp-strip]");
+        var viewHead = root.querySelector("[data-cmp-view-head]");
+        var viewEl = root.querySelector("[data-cmp-view]");
+
+        cmpCases.forEach(function (c, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = c.label;
+          b.addEventListener("click", function () { render(i); });
+          tabsEl.appendChild(b);
+        });
+
+        function render(idx) {
+          var c = cmpCases[idx];
+          tabsEl.querySelectorAll(".lab-tab").forEach(function (b, i) {
+            b.classList.toggle("is-active", i === idx);
+          });
+          explainEl.innerHTML = c.explain;
+          stripEl.innerHTML = c.slots.map(function (s) {
+            var cls = s.kind === "hit" ? "is-hit" : (s.kind === "miss" ? "is-miss" : "is-new");
+            return (
+              '<div class="cache-slot ' + cls + '">' +
+              '  <div class="cache-slot-left">' +
+              '    <span class="cache-slot-idx">' + s.idx + '</span>' +
+              '    <span class="cache-slot-text">' + s.text + '</span>' +
+              '  </div>' +
+              '  <span class="cache-badge ' + s.kind + '">' + s.tag + '</span>' +
+              '</div>'
+            );
+          }).join("");
+          viewHead.textContent = c.viewHead;
+          viewEl.textContent = c.viewText;
+        }
+        render(0);
+      })();
+
+      /* ====================================================================
+         LAB 3: Overflow Self-Healing 5-Step Walkthrough
+         ==================================================================== */
+      window.PiLearn.createStepPlayer({
+        containerId: "heal-stepper",
+        intervalMs: 2600,
+        steps: [
+          {
+            badge: "Step 1 · 落盘",
+            badgeClass: "badge-evo",
+            title: "失败的助手响应照常如实落盘",
+            desc: "哪怕这次调用因为上下文爆窗（overflow）或被截断（length）失败了，Pi 也先把这条原始助手消息完整追加进 <code>session.jsonl</code>，不掩盖现场。",
+            state: "JSONL 追加: Entry#20 (role: assistant, stopReason: error / overflow)"
+          },
+          {
+            badge: "Step 2 · 广播",
+            badgeClass: "badge-agent",
+            title: "正常发出 turn_end 与 agent_end",
+            desc: "不打乱既有的事件生命周期顺序，UI、扩展和日志监听器依然能按常规节奏看到这一次尝试结束。",
+            state: "事件: turn_end → agent_end（原始记录此刻仍可见）"
+          },
+          {
+            badge: "Step 3 · 贴便利贴",
+            badgeClass: "badge-coding",
+            title: "追加 context_edit(replacement: null)",
+            desc: "Pi 往文件末尾追加一条 <code>context_edit</code> 便利贴，标记“在后续模型上下文里跳过 <code>Entry#20</code>”。硬盘上的 #20 仍在，方便日后查账和导出。",
+            state: "JSONL 追加: Entry#21 { type: \"context_edit\", targetId: \"#20\", replacement: null }"
+          },
+          {
+            badge: "Step 4 · 压缩",
+            badgeClass: "badge-ai",
+            title: "跑压缩钩子并写入新的 CompactionEntry",
+            desc: "针对爆窗或截断场景，Pi 调用压缩逻辑（同时尊重扩展的 <code>session_before_compact</code> 钩子）把旧历史压短。如果压缩失败或被取消，便利贴保留，不再盲目无限重试。",
+            state: "JSONL 追加: Entry#22 { type: \"compaction\", summary: \"...\" }"
+          },
+          {
+            badge: "Step 5 · 新鲜重试",
+            badgeClass: "badge-agent",
+            title: "基于修好的投影重新发起一次干净请求",
+            desc: "带着“已跳过失败尝试 + 已压短历史”的干净投影开启新的一轮请求，用户往往甚至无感知就丝滑接上了！",
+            state: "投影已修复 ✓ → 发起 fresh retry run"
+          }
+        ]
+      });
+    });
+  </script>
+</body>
+</html>

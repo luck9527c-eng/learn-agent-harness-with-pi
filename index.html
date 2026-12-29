@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pi Agent Harness 架构精读 — 课程总览</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <div class="sidebar-scrim"></div>
+  <div class="app-layout">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <a class="brand-link" href="index.html">
+          <div class="brand-mark">π</div>
+          <div class="brand-text">
+            <strong>Pi Harness 架构精读</strong>
+            <span>基于 Pi 源码仓库提炼</span>
+          </div>
+        </a>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group-label">导航</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="index.html" class="active">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">00</span>
+              <span class="nav-title">课程总览与路线图</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">经典四层主线</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="lessons/01-overview.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">01</span>
+              <span class="nav-title">全景鸟瞰与四层架构</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="lessons/02-pi-ai.html">
+              <span class="nav-dot dot-ai"></span>
+              <span class="nav-num">02</span>
+              <span class="nav-title">pi-ai 统一流式协议</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="lessons/03-agent-core.html">
+              <span class="nav-dot dot-agent"></span>
+              <span class="nav-num">03</span>
+              <span class="nav-title">agent-core 双层循环</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="lessons/04-tools.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">04</span>
+              <span class="nav-title">极简工具集与工程防线</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="lessons/05-session-context.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">05</span>
+              <span class="nav-title">树状会话与上下文工程</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="lessons/06-extensions-skills.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">06</span>
+              <span class="nav-title">扩展、Skills 与信任边界</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-tui"></span>
+              <span class="nav-num">07</span>
+              <span class="nav-title">多运行形态与 pi-tui 渲染</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">仓库演进地图</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-evo"></span>
+              <span class="nav-num">08</span>
+              <span class="nav-title">现代 Pi 演进与 12 包全景</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="page-toc">
+          <div class="nav-group-label">本页大纲</div>
+          <ul class="page-toc-list">
+            <li><a href="#roadmap">四层色标与学习路线</a></li>
+            <li><a href="#curriculum">全套 8 课目录</a></li>
+            <li><a href="#source-map">源码目录对应关系</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>离线静态版 · 零外部依赖</span>
+        <span>6 / 8 课已上线</span>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" data-menu-toggle aria-label="打开菜单">☰</button>
+          <div class="breadcrumb">
+            <span>Pi Harness 架构精读</span>
+            <span>/</span>
+            <strong>课程总览</strong>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="theme-btn" data-theme-toggle>
+            <span data-theme-icon>☾</span>
+            <span data-theme-label>暗色模式</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <section class="lesson-hero">
+          <div class="lesson-eyebrow">
+            <span class="badge badge-ai">pi-ai</span>
+            <span class="badge badge-agent">pi-agent-core</span>
+            <span class="badge badge-coding">pi-coding-agent</span>
+            <span class="badge badge-tui">pi-tui</span>
+            <span class="badge badge-evo">演进地图</span>
+          </div>
+          <h1>Pi Agent Harness 架构与设计思想精读</h1>
+          <p class="lesson-lead">
+            在代码越来越由 AI 生成的时代，工程竞争力核心在于看懂<strong>系统分层、状态机边界、失败防线与设计取舍</strong>。本教程以经典开源项目 <code>earendil-works/pi</code> 的源码为蓝本，用图表先行 + 精简示意代码的方式，带你自底向上吃透一套极简而强大的 Agent Harness。
+          </p>
+
+          <div class="hero-meta-grid">
+            <div class="hero-meta-card">
+              <div class="meta-label">内容主线</div>
+              <div class="meta-value">经典 4 层架构逐层拆解 + 末尾 1 课仓库演进全景</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">表达方式</div>
+              <div class="meta-value">定制 SVG 架构/时序/流程图 + 关键机制单步推演</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">源码基线</div>
+              <div class="meta-value"><code>earendil-works/pi</code>（仅标注关键相对路径）</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 1: Roadmap SVG -->
+        <section class="section" id="roadmap">
+          <h2><span class="section-num">01</span> 四层架构色标与学习路线图</h2>
+          <p>
+            贯穿全套教程，我们用 <strong>4 种固定语义颜色</strong>标记 Pi 的四个核心包，让你在任何一张架构图或时序图里都能一眼识别“这一步归哪一层管、边界画在哪里”。
+          </p>
+
+          <div class="diagram-card">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">ROADMAP</span>
+                <h3 class="diagram-title">8 课分层学习路线与核心模块映射</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 340" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pi 8课分层学习路线图">
+                <defs>
+                  <marker id="rm-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--text-muted)" />
+                  </marker>
+                </defs>
+
+                <!-- Background subtle track -->
+                <rect x="16" y="16" width="848" height="308" rx="14" fill="var(--bg-subtle)" stroke="var(--border)" stroke-width="1" />
+
+                <!-- Step 1: Overview Banner -->
+                <rect x="38" y="34" width="804" height="52" rx="10" fill="var(--bg-surface)" stroke="var(--accent-border)" stroke-width="1.6" />
+                <rect x="38" y="34" width="8" height="52" rx="4" fill="var(--accent)" />
+                <text x="64" y="57" font-size="14" font-weight="700" fill="var(--text-primary)">第 01 课 · 全景鸟瞰：Agent Harness 五大职责 &amp; Pi 四层单向依赖骨架</text>
+                <text x="64" y="75" font-size="11.5" fill="var(--text-muted)">先建全局地图：为什么 Model ≠ Agent？三台独立引擎如何被应用层装配？为什么“刻意不做”很多功能？</text>
+                <rect x="752" y="47" width="72" height="24" rx="12" fill="var(--layer-agent-soft)" stroke="var(--layer-agent-border)" />
+                <text x="788" y="63" text-anchor="middle" font-size="11" font-weight="700" fill="var(--layer-agent)">已上线</text>
+
+                <!-- Connector down -->
+                <line x1="440" y1="86" x2="440" y2="108" stroke="var(--text-muted)" stroke-width="1.5" marker-end="url(#rm-arrow)" />
+
+                <!-- Middle Row: 4 Core Layers -->
+                <!-- L1: pi-ai -->
+                <rect x="38" y="114" width="186" height="122" rx="10" fill="var(--layer-ai-soft)" stroke="var(--layer-ai-border)" stroke-width="1.5" />
+                <text x="54" y="138" font-size="11" font-weight="700" fill="var(--layer-ai)" font-family="var(--font-mono)">LAYER 1 · pi-ai</text>
+                <text x="54" y="160" font-size="14" font-weight="700" fill="var(--text-primary)">第 02 课</text>
+                <text x="54" y="180" font-size="12" fill="var(--text-secondary)">统一多厂商流式协议</text>
+                <text x="54" y="198" font-size="11.5" fill="var(--text-muted)">EventStream / 错误即数据</text>
+                <text x="54" y="216" font-size="11.5" fill="var(--text-muted)">缓存友好 SystemMessage</text>
+
+                <!-- Arrow L1 -> L2 -->
+                <line x1="224" y1="175" x2="244" y2="175" stroke="var(--text-muted)" stroke-width="1.5" marker-end="url(#rm-arrow)" />
+
+                <!-- L2: pi-agent-core -->
+                <rect x="250" y="114" width="186" height="122" rx="10" fill="var(--layer-agent-soft)" stroke="var(--layer-agent-border)" stroke-width="1.5" />
+                <text x="266" y="138" font-size="11" font-weight="700" fill="var(--layer-agent)" font-family="var(--font-mono)">LAYER 2 · agent-core</text>
+                <text x="266" y="160" font-size="14" font-weight="700" fill="var(--text-primary)">第 03 课</text>
+                <text x="266" y="180" font-size="12" fill="var(--text-secondary)">双层 Agent Loop 内核</text>
+                <text x="266" y="198" font-size="11.5" fill="var(--text-muted)">Steering / Follow-up 队列</text>
+                <text x="266" y="216" font-size="11.5" fill="var(--text-muted)">并行工具与截断防线</text>
+
+                <!-- Arrow L2 -> L3 -->
+                <line x1="436" y1="175" x2="456" y2="175" stroke="var(--text-muted)" stroke-width="1.5" marker-end="url(#rm-arrow)" />
+
+                <!-- L3: pi-coding-agent -->
+                <rect x="462" y="114" width="194" height="122" rx="10" fill="var(--layer-coding-soft)" stroke="var(--layer-coding-border)" stroke-width="1.5" />
+                <text x="478" y="138" font-size="11" font-weight="700" fill="var(--layer-coding)" font-family="var(--font-mono)">LAYER 3 · coding-agent</text>
+                <text x="478" y="160" font-size="14" font-weight="700" fill="var(--text-primary)">第 04 · 05 · 06 课</text>
+                <text x="478" y="180" font-size="12" fill="var(--text-secondary)">应用装配核心三部曲</text>
+                <text x="478" y="198" font-size="11.5" fill="var(--text-muted)">04 工具集 / 文件锁 / 截断</text>
+                <text x="478" y="216" font-size="11.5" fill="var(--text-muted)">05 会话树压缩 · 06 扩展信任</text>
+
+                <!-- Arrow L3 -> L4 -->
+                <line x1="656" y1="175" x2="676" y2="175" stroke="var(--text-muted)" stroke-width="1.5" marker-end="url(#rm-arrow)" />
+
+                <!-- L4: pi-tui & Modes -->
+                <rect x="682" y="114" width="160" height="122" rx="10" fill="var(--layer-tui-soft)" stroke="var(--layer-tui-border)" stroke-width="1.5" />
+                <text x="698" y="138" font-size="11" font-weight="700" fill="var(--layer-tui)" font-family="var(--font-mono)">LAYER 4 · pi-tui</text>
+                <text x="698" y="160" font-size="14" font-weight="700" fill="var(--text-primary)">第 07 课</text>
+                <text x="698" y="180" font-size="12" fill="var(--text-secondary)">多形态接入与渲染</text>
+                <text x="698" y="198" font-size="11.5" fill="var(--text-muted)">Headless Session / RPC</text>
+                <text x="698" y="216" font-size="11.5" fill="var(--text-muted)">行级差分终端渲染</text>
+
+                <!-- Connector down to Evolution -->
+                <line x1="440" y1="236" x2="440" y2="256" stroke="var(--text-muted)" stroke-width="1.5" marker-end="url(#rm-arrow)" />
+
+                <!-- Bottom Row: Lesson 8 Evolution -->
+                <rect x="38" y="262" width="804" height="46" rx="10" fill="var(--layer-evo-soft)" stroke="var(--layer-evo-border)" stroke-width="1.5" />
+                <text x="60" y="290" font-size="13.5" font-weight="700" fill="var(--text-primary)">第 08 课 · 仓库演进地图：</text>
+                <text x="234" y="290" font-size="12.5" fill="var(--text-secondary)">单进程经典 Harness 的天花板 → codemode / durable / env / chord / mcp / schema / telemetry / evals 全景</text>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 2: Curriculum Cards -->
+        <section class="section" id="curriculum">
+          <h2><span class="section-num">02</span> 全套 8 课目录</h2>
+          <p>当前已上线<strong>第 1–6 课</strong>，后续章节按分层主线持续解锁。</p>
+
+          <div class="lesson-grid">
+            <!-- Lesson 1 -->
+            <a class="lesson-card" href="lessons/01-overview.html">
+              <div class="lesson-card-top">
+                <span class="lesson-card-num">LESSON 01</span>
+                <span class="badge badge-neutral">全景架构</span>
+              </div>
+              <h3>全景鸟瞰：Agent Harness 职责边界与 Pi 四层架构</h3>
+              <p>厘清 LLM 与 Agent Harness 的本质差异，看懂 Pi 四层单向依赖骨架、一次消息的 8 步端到端闭环，以及“刻意极简”的反直觉取舍。</p>
+              <div class="lesson-card-foot">
+                <span>3 张 SVG · 含 8 步交互时序推演</span>
+                <span class="status-ready">立即开始 →</span>
+              </div>
+            </a>
+
+            <!-- Lesson 2 -->
+            <a class="lesson-card" href="lessons/02-pi-ai.html">
+              <div class="lesson-card-top">
+                <span class="lesson-card-num">LESSON 02</span>
+                <span class="badge badge-ai">Layer 1 · pi-ai</span>
+              </div>
+              <h3>统一流式协议、错误即数据与缓存友好消息模型</h3>
+              <p>拆解 <code>EventStream</code> 如何归一化异构厂商流、为何 <code>StreamFn</code> 绝不抛异常，以及 Transcript-First 系统消息如何保护 Prompt Cache。</p>
+              <div class="lesson-card-foot">
+                <span>2 张 SVG · 3 个报文/缓存/清洗实验台</span>
+                <span class="status-ready">立即开始 →</span>
+              </div>
+            </a>
+
+            <!-- Lesson 3 -->
+            <a class="lesson-card" href="lessons/03-agent-core.html">
+              <div class="lesson-card-top">
+                <span class="lesson-card-num">LESSON 03</span>
+                <span class="badge badge-agent">Layer 2 · pi-agent-core</span>
+              </div>
+              <h3>双层 Agent Loop、并发工具编排与实时干预</h3>
+              <p>深入内外双循环引擎：Steering 中途转向与 Follow-up 排队的边界、两段式上下文管道、并发工具“乱序完工/保序交卷”与 <code>length</code> 截断熔断。</p>
+              <div class="lesson-card-foot">
+                <span>2 张 SVG · 5 场景双循环推演 · 管道对比</span>
+                <span class="status-ready">立即开始 →</span>
+              </div>
+            </a>
+
+            <!-- Lesson 4 -->
+            <a class="lesson-card" href="lessons/04-tools.html">
+              <div class="lesson-card-top">
+                <span class="lesson-card-num">LESSON 04</span>
+                <span class="badge badge-coding">Layer 3 · 工具子系统</span>
+              </div>
+              <h3>极简四工具原语与工程防线</h3>
+              <p>剖析为何只给 <code>read / bash / edit / write</code> 四工具，以及头尾差异化截断、基于 <code>realpath</code> 的同文件异步互斥队列、<code>Operations</code> 执行解耦。</p>
+              <div class="lesson-card-foot">
+                <span>2 张 SVG · 截断 / 文件锁 / 后端切换实验台</span>
+                <span class="status-ready">立即开始 →</span>
+              </div>
+            </a>
+
+            <!-- Lesson 5 -->
+            <a class="lesson-card" href="lessons/05-session-context.html">
+              <div class="lesson-card-top">
+                <span class="lesson-card-num">LESSON 05</span>
+                <span class="badge badge-coding">Layer 3 · 会话与上下文</span>
+              </div>
+              <h3>树状 JSONL 会话、非破坏性压缩与自愈恢复</h3>
+              <p>理解追加式树状会话的分支投影、从后向前找安全切点的 Compaction 与 Split Turn 双段摘要、LCA 分支汇总，以及 <code>context_edit</code> 溢出自愈。</p>
+              <div class="lesson-card-foot">
+                <span>3 张 SVG · 可点击会话树 / 压缩 / 自愈推演</span>
+                <span class="status-ready">立即开始 →</span>
+              </div>
+            </a>
+
+            <!-- Lesson 6 -->
+            <a class="lesson-card" href="lessons/06-extensions-skills.html">
+              <div class="lesson-card-top">
+                <span class="lesson-card-num">LESSON 06</span>
+                <span class="badge badge-coding">Layer 3 · 扩展与信任</span>
+              </div>
+              <h3>扩展钩子、Skills 渐进披露与诚实安全边界</h3>
+              <p>极简内核如何靠进程内热重载 Extension 长出任意工作流？Skills 为何只注入目录按需 <code>read</code>？为什么拒绝伪沙箱而采用 Project Trust + 容器隔离？</p>
+              <div class="lesson-card-foot">
+                <span>3 张 SVG · 钩子瀑布 / Skills 披露 / Trust 决策</span>
+                <span class="status-ready">立即开始 →</span>
+              </div>
+            </a>
+
+            <!-- Lesson 7 -->
+            <div class="lesson-card is-planned">
+              <div class="lesson-card-top">
+                <span class="lesson-card-num">LESSON 07</span>
+                <span class="badge badge-tui">Layer 4 · 多形态与 pi-tui</span>
+              </div>
+              <h3>Headless Session、RPC 协议与差分终端渲染</h3>
+              <p>看同一套 <code>AgentSession</code> 如何支撑 5 种运行形态，拆解 RPC 的 LF 分帧与 <code>agent_settled</code> 语义，以及 <code>pi-tui</code> 行级 Diff 消除闪烁的原理。</p>
+              <div class="lesson-card-foot">
+                <span>多形态架构图 · RPC 双向时序 · Diff 流程图</span>
+                <span>待验收后开启</span>
+              </div>
+            </div>
+
+            <!-- Lesson 8 -->
+            <div class="lesson-card is-planned">
+              <div class="lesson-card-top">
+                <span class="lesson-card-num">LESSON 08</span>
+                <span class="badge badge-evo">仓库演进地图</span>
+              </div>
+              <h3>从经典单进程 Harness 到现代 Pi 12 包全景</h3>
+              <p>鸟瞰仓库里其余 8 个包（<code>codemode / durable / env / chord / mcp / schema / telemetry / evals</code>）各自突破经典架构的哪一堵墙，并沉淀 8 条 Harness 设计决策清单。</p>
+              <div class="lesson-card-foot">
+                <span>12 包交互全景图 · 演进对照图</span>
+                <span>待验收后开启</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 3: Local Source Mapping -->
+        <section class="section" id="source-map">
+          <h2><span class="section-num">03</span> 与 Pi 源码目录的对应关系</h2>
+          <p>在 Pi 源码仓库的 <code>packages/</code> 目录中可以看到 12 个包，按角色分为两组。本教程主线精讲前 4 个经典核心包，第 8 课总览其余演进与基础设施包：</p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>分组</th>
+                  <th>源码目录</th>
+                  <th>包名</th>
+                  <th>在 Harness 中的角色</th>
+                  <th>对应课程</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="badge badge-ai">经典 L1</span></td>
+                  <td><code>packages/ai</code></td>
+                  <td><code>@earendil-works/pi-ai</code></td>
+                  <td>统一多厂商 LLM 流式协议、模型目录与认证适配</td>
+                  <td>第 01、02 课</td>
+                </tr>
+                <tr>
+                  <td><span class="badge badge-agent">经典 L2</span></td>
+                  <td><code>packages/agent</code></td>
+                  <td><code>@earendil-works/pi-agent-core</code></td>
+                  <td>双层 Agent 循环引擎、状态机、队列与工具调度</td>
+                  <td>第 01、03 课</td>
+                </tr>
+                <tr>
+                  <td><span class="badge badge-coding">经典 L3</span></td>
+                  <td><code>packages/coding-agent</code></td>
+                  <td><code>@earendil-works/pi-coding-agent</code></td>
+                  <td>应用装配层：会话树、压缩、工具、扩展、Skills 与 5 种运行模式</td>
+                  <td>第 01、04–07 课</td>
+                </tr>
+                <tr>
+                  <td><span class="badge badge-tui">经典 L4</span></td>
+                  <td><code>packages/tui</code></td>
+                  <td><code>@earendil-works/pi-tui</code></td>
+                  <td>零内部依赖的终端组件与行级差分渲染引擎</td>
+                  <td>第 01、07 课</td>
+                </tr>
+                <tr>
+                  <td><span class="badge badge-evo">演进与底座</span></td>
+                  <td><code>packages/{codemode,durable,env,chord,mcp,schema,telemetry,evals}</code></td>
+                  <td>新一代运行时与基础库</td>
+                  <td>JS 沙箱工具编排、崩溃断点续跑、SSH 远端执行、跨进程对象运行时与基础校验/遥测</td>
+                  <td>第 08 课</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <div class="lesson-pager">
+          <div class="pager-card is-disabled">
+            <span class="pager-label">当前位置</span>
+            <span class="pager-title">00 · 课程总览</span>
+          </div>
+          <a class="pager-card pager-next" href="lessons/01-overview.html">
+            <span class="pager-label">开始学习 →</span>
+            <span class="pager-title">第 01 课：全景鸟瞰与四层架构</span>
+          </a>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script defer src="assets/app.js"></script>
+</body>
+</html>

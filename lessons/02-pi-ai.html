@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 02 课：pi-ai 统一流式协议、错误即数据与缓存友好消息模型 — Pi Harness 架构精读</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <div class="sidebar-scrim"></div>
+  <div class="app-layout">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <a class="brand-link" href="../index.html">
+          <div class="brand-mark">π</div>
+          <div class="brand-text">
+            <strong>Pi Harness 架构精读</strong>
+            <span>基于 Pi 源码仓库提炼</span>
+          </div>
+        </a>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group-label">导航</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="../index.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">00</span>
+              <span class="nav-title">课程总览与路线图</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">经典四层主线</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="01-overview.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">01</span>
+              <span class="nav-title">全景鸟瞰与四层架构</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="02-pi-ai.html" class="active">
+              <span class="nav-dot dot-ai"></span>
+              <span class="nav-num">02</span>
+              <span class="nav-title">pi-ai 统一流式协议</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="03-agent-core.html">
+              <span class="nav-dot dot-agent"></span>
+              <span class="nav-num">03</span>
+              <span class="nav-title">agent-core 双层循环</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="04-tools.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">04</span>
+              <span class="nav-title">极简工具集与工程防线</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="05-session-context.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">05</span>
+              <span class="nav-title">树状会话与上下文工程</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="06-extensions-skills.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">06</span>
+              <span class="nav-title">扩展、Skills 与信任边界</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-tui"></span>
+              <span class="nav-num">07</span>
+              <span class="nav-title">多运行形态与 pi-tui 渲染</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">仓库演进地图</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <span class="nav-planned">
+              <span class="nav-dot dot-evo"></span>
+              <span class="nav-num">08</span>
+              <span class="nav-title">现代 Pi 演进与 12 包全景</span>
+              <span class="nav-tag-soon">待开课</span>
+            </span>
+          </li>
+        </ul>
+
+        <div class="page-toc">
+          <div class="nav-group-label">本课小节</div>
+          <ul class="page-toc-list">
+            <li><a href="#sec-raw-wire">1. 原始真相：网上到底飘过什么？</a></li>
+            <li><a href="#sec-two-level">2. 两级解耦：插头标准 vs 电力公司</a></li>
+            <li><a href="#sec-event-stream">3. EventStream 与“错误即数据”</a></li>
+            <li><a href="#sec-prompt-cache">4. 前缀缓存：为什么开头不能改？</a></li>
+            <li><a href="#sec-transform">5. 跨模型切换：为何会报 400？</a></li>
+            <li><a href="#sec-sources">6. 源码指针与一句话总结</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>第 02 / 08 课</span>
+        <span>Layer 1 · pi-ai</span>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" data-menu-toggle aria-label="打开菜单">☰</button>
+          <div class="breadcrumb">
+            <a href="../index.html">课程总览</a>
+            <span>/</span>
+            <strong>第 02 课 · Layer 1：pi-ai 统一流式协议</strong>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="theme-btn" data-theme-toggle>
+            <span data-theme-icon>☾</span>
+            <span data-theme-label>暗色模式</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Hero -->
+        <section class="lesson-hero">
+          <div class="lesson-eyebrow">
+            <span class="badge badge-neutral">第 02 课</span>
+            <span class="badge badge-ai">Layer 1 · @earendil-works/pi-ai</span>
+            <span class="badge badge-neutral">零假设重讲版 · 真实报文逐帧演示</span>
+          </div>
+          <h1>第一层 <code>pi-ai</code>：把模型通信的“脏活”彻底关进底层</h1>
+          <p class="lesson-lead">
+            这一课不假设你背过任何大模型协议术语。我们先直接<strong>拆开网线看真相</strong>——一次工具调用在网络上到底长什么样、为什么会碎成几十上百片；再一步步看懂 <code>pi-ai</code> 为什么要发明统一事件流、为什么把报错当普通消息、为什么死守前缀缓存，以及为什么换个模型就要提前“洗”历史记录。
+          </p>
+
+          <div class="hero-meta-grid">
+            <div class="hero-meta-card">
+              <div class="meta-label">学习方式</div>
+              <div class="meta-value">先看真实 JSON / 报文长什么样 → 再看痛点 → 最后看 Pi 怎么解</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">本课 3 个交互实验台</div>
+              <div class="meta-value">工具参数逐帧到达 · 前缀缓存 HIT/MISS · 换模型清洗前后对比</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">主次分层</div>
+              <div class="meta-value">主线讲透核心原理，精巧但偏进阶的技巧收在可展开的“进阶彩蛋”里</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 1: Raw Reality — What actually flows over the wire?
+             ================================================================ -->
+        <section class="section" id="sec-raw-wire">
+          <h2><span class="section-num">01</span> 先看原始真相：大模型调用工具时，网线里到底飘过什么？</h2>
+          <p>
+            很多教程一上来就说“解析流式 ToolCall JSON 碎片”，但很少有人先把<strong>两件最基础的事实</strong>讲清楚：
+          </p>
+
+          <div class="card-grid-2">
+            <div class="info-card">
+              <h4>事实 ①：模型不会真的动你的电脑</h4>
+              <p>
+                云端大模型看不见你的硬盘。当你说<em>“帮我新建一个 <code>hello.ts</code>”</em>，你只是在请求里附带了一张<strong>菜单</strong>（告诉它有个工具叫 <code>write</code>，需要 <code>path</code> 和 <code>content</code> 两个参数）。模型决定要调用时，它做的全部事情就是<strong>写出一段规定格式的 JSON 文字</strong>（下称“工具参数 JSON”）：
+                <br /><br />
+                <code>{"path": "hello.ts", "content": "console.log('hi');"}</code>
+                <br /><br />
+                真正负责去硬盘创建文件的，是你本地的 Pi 程序。
+              </p>
+            </div>
+            <div class="info-card">
+              <h4>事实 ②：为什么 JSON 会碎成几百片？</h4>
+              <p>
+                大模型不是“想好一整篇答案再一次性打包寄给你”，而是像<strong>打字机</strong>一样，一个词元（token，通常 1～4 个字符）一个词元地往外蹦。
+                <br /><br />
+                如果等它写完一个 500 行文件才发回来，用户要对着空白屏幕傻等 30 秒。所以各家 API 默认都用<strong>流式传输（Streaming / SSE）</strong>：模型每吐出几个字，服务端立刻往网线上推送一小包数据，于是那段 JSON 就被切成了几十甚至几百个碎片慢慢飘过来。
+              </p>
+            </div>
+          </div>
+
+          <h3>亲眼看看：模型调用 <code>write</code> 时，网络碎片是怎么一点点拼起来的</h3>
+          <p>
+            假设模型想调用 <code>write</code> 创建一个 1 行小文件 <code>hello.ts</code>。下面是<strong>真实会发生的事情</strong>——点击下方按钮逐帧查看，对比“标准 <code>JSON.parse()</code>”和“Pi 的流式预览解析器”分别看到了什么：
+          </p>
+
+          <!-- INTERACTIVE LAB 1: Streaming Tool-Call JSON Frame-by-Frame -->
+          <div class="lab-card" id="json-frame-lab">
+            <div class="lab-header">
+              <div class="lab-title-wrap">
+                <span class="diagram-type-pill">INTERACTIVE LAB 1 · 逐帧报文</span>
+                <h3 class="lab-title">实验台 1：一段工具参数 JSON 如何分片飘过来？（点击切换每一帧）</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-jf-prev>← 上一帧</button>
+                <button type="button" class="diagram-btn primary" data-jf-next>下一帧 →</button>
+              </div>
+            </div>
+
+            <div class="lab-tabs" data-jf-tabs></div>
+
+            <div class="lab-body">
+              <p class="lab-explain" data-jf-explain></p>
+
+              <div class="lab-split-3">
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span>① 本帧刚到的网络碎片 &amp; 累计原文</span>
+                    <span class="status-pill status-warn" data-jf-frame-badge>Frame 1</span>
+                  </div>
+                  <pre data-jf-raw></pre>
+                </div>
+
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span>② 如果直接用标准 JSON.parse()</span>
+                    <span class="status-pill status-err" data-jf-std-badge>报错</span>
+                  </div>
+                  <pre data-jf-std></pre>
+                </div>
+
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span>③ Pi 交给界面预览的结果</span>
+                    <span class="status-pill status-ok" data-jf-pi-badge>安全预览</span>
+                  </div>
+                  <pre data-jf-pi></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout callout-invariant">
+            <div class="callout-title">看懂这个实验台，你就掌握了流式工具调用的核心铁律</div>
+            <p>
+              <strong>“边收边预览”和“真正去执行”必须彻底分开！</strong><br />
+              收碎片的时候，Pi 允许容错猜出目前已经收到的字段，让界面能提前显示 <em>“正在写入 hello.ts……”</em>；但等到流结束（<code>toolcall_end</code>），Pi 会对完整原文做一次<strong>严格解析</strong>。如果像第 7 帧那样半路断掉了（比如少了个 <code>}</code>），Pi 会把 <code>argumentsError</code> 标出来，<strong>绝不拿猜出来的不完整参数去乱改你的硬盘</strong>。
+            </p>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>为什么写 500 行文件时，不能“每来一个碎片就重头 parse 一遍”？（书签解析 + Copy Credit 具体实现）</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <p>
+                假设一个工具参数总长 1000 个碎片。如果你每来 1 片就从第 1 个字符重头解析到当前位置，总工作量就是 <code>1 + 2 + 3 + ... + 1000 ≈ 50 万次</code>（也就是 <code>O(N²)</code>），大文件直接把界面卡死。
+              </p>
+              <p>
+                Pi 的 <code>StreamingJsonParser</code>（在 <code>packages/ai/src/utils/streaming-json.ts</code>）用两个具体机制把它死死压在<strong>线性时间</strong>：
+              </p>
+
+              <h4>① 怎么做到“只读新来的那一小段”？（书签式状态机）</h4>
+              <p>
+                解析器内部常驻 3 个“书签”字段，记住上一片停在哪：
+              </p>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>书签字段</th>
+                      <th>记什么</th>
+                      <th>举例（读到 <code>{"path": "he</code> 时）</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><code>stack</code>（容器栈）</td>
+                      <td>当前正停在哪几个没闭合的 <code>{}</code> 或 <code>[]</code> 里</td>
+                      <td><code>[ { container: {}, key: "path", phase: "value" } ]</code></td>
+                    </tr>
+                    <tr>
+                      <td><code>string</code>（当前字符串）</td>
+                      <td>是否正读在引号 <code>""</code> 里，以及有没有半截 <code>\</code> 转义</td>
+                      <td><code>{ text: "he", escape: "" }</code></td>
+                    </tr>
+                    <tr>
+                      <td><code>container</code>（已读部分）</td>
+                      <td>已经闭合的键值对直接存进这里，不再重算（未闭合的暂留在 <code>string</code> 里）</td>
+                      <td><code>{}</code>（等引号闭合后写入 <code>path</code>）</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p>
+                下一片 <code>llo.ts", "content": "hi</code> 到达时，解析器一看 <code>string</code> 非空，就知道“我正停在 <code>"path"</code> 的引号里面”，直接往 <code>string.text</code> 后面接着拼——碰到 <code>"</code> 闭合写入 <code>path</code>，碰到 <code>,</code> 准备读下一个键名，<strong>前面读过的字一个都不回头重看</strong>。
+              </p>
+
+              <h4>② 为什么要“给界面刷新发零花钱（Copy Credit）”？具体怎么写？</h4>
+              <p>
+                就算不再重读字符串，还有一个隐藏陷阱：交给界面的预览对象必须是<strong>不可变快照（新拷贝一份）</strong>，防止解析器下一毫秒往里塞新字段时把界面渲染弄乱。假如模型正在生成一个 <strong>2000 项的大数组</strong> <code>{"items": [1, 2, ..., 2000]}</code>，每来一个数字都把 2000 项全拷贝一遍，累计又要拷贝约 <strong>200 万次</strong>！
+              </p>
+              <p>
+                Pi 的真实代码逻辑非常短，核心就是给拷贝操作记账：
+              </p>
+              <div class="code-card" style="margin-top: 10px;">
+                <div class="code-header">
+                  <div class="code-header-left">
+                    <span>copy-credit.pseudo.ts</span>
+                    <span class="code-kind-pill">原理示意代码</span>
+                  </div>
+                  <button type="button" class="copy-btn" data-copy-code>复制</button>
+                </div>
+                <pre><code><span class="tok-cm">// 1. 每次收到新文字碎片 append(text)，按“碎片数 + 字符数”往钱包存零花钱</span>
+credit += <span class="tok-num">256</span> + <span class="tok-num">8</span> * text.length;
+
+<span class="tok-cm">// 2. 界面来要预览 snapshot() 时，先算“拷贝当前未闭合容器要花多少钱”</span>
+<span class="tok-kw">const</span> cost = pathCost; <span class="tok-cm">// 例如数组里已有 2000 项，cost ≈ 2001</span>
+
+<span class="tok-kw">if</span> (cost &gt; credit) {
+  <span class="tok-kw">return</span> previousSnapshot; <span class="tok-cm">// 余额不够！这帧先沿用上一张预览图，不拷贝</span>
+}
+
+credit -= cost;            <span class="tok-cm">// 余额够！扣钱，拷贝一份新鲜快照交给界面</span>
+previousSnapshot = <span class="tok-fn">copyOpenContainers</span>();
+<span class="tok-kw">return</span> previousSnapshot;</code></pre>
+              </div>
+              <ul>
+                <li><strong>平时写文件 / 小参数（如 <code>{ path, content }</code>）</strong>：容器只有 2 个字段，<code>cost ≈ 3</code>，而每来一片赚 <code>256+</code> 额度，钱包永远鼓鼓的 → <strong>每帧秒刷，丝滑无比</strong>。</li>
+                <li><strong>极端超大数组（2000 项）</strong>：数组越长 <code>cost</code> 越高，大约攒够 <strong>7～8 片</strong>才花钱刷新一次预览。肉眼看仍在实时涨进度，但<strong>总拷贝量被死死锁在和文本长度成正比</strong>，主线程绝不会卡死。</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 2: Two-Level Decoupling (Provider vs KnownApi)
+             ================================================================ -->
+        <section class="section" id="sec-two-level">
+          <h2><span class="section-num">02</span> 两级解耦：为什么接 40 家厂商不用写 40 套代码？</h2>
+          <p>
+            搞清了网上飘的是什么之后，下一个现实问题来了：市面上有 OpenAI、Anthropic、Google、DeepSeek、Qwen、OpenRouter……几十家平台，每家的网址、登录密钥、价格都不一样，难道要写 40 遍几乎重复的流式解析代码吗？
+          </p>
+
+          <div class="analogy-box">
+            <div class="analogy-icon">🔌</div>
+            <p>
+              <strong>生活类比：电力公司（Provider）vs 插头标准（Wire API）。</strong><br />
+              你家里可能用国家电网、南方电网或不同新能源公司的电（收费单价、缴费账号各不相同），但它们送进你家的都是同一种<strong>220V 墙插标准</strong>——家电厂只需要按插头标准做设备，不需要给每家电力公司单独设计一台冰箱。
+            </p>
+          </div>
+
+          <p>
+            <code>pi-ai</code> 正是把这两件事彻底拆开了：
+          </p>
+          <ul>
+            <li><strong>Provider（40+ 供应商层）</strong>：只管“去哪买、怎么付钱、多少钱”——<code>baseUrl</code>、API Key / OAuth 登录、模型清单和计费单价。</li>
+            <li><strong>KnownApi（约 10 种有线协议层）</strong>：只管“数据包怎么拼、怎么拆”——比如 <code>openai-completions</code>、<code>openai-responses</code>、<code>anthropic-messages</code>、<code>google-generative-ai</code> 等。几十家兼容 OpenAI 格式的厂商全部复用同一份协议代码，个别小差异用一小段 <code>compat</code> 开关微调即可。</li>
+          </ul>
+
+          <!-- INTERACTIVE DIAGRAM 1: pi-ai Normalization Pipeline -->
+          <div class="diagram-card" id="piai-arch">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">ARCHITECTURE · 交互式</span>
+                <h3 class="diagram-title">图 1：pi-ai 从“你发出请求”到“拿到统一流”的四步流水线（点击模块看说明）</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 395" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="pi-ai 协议归一化四步流水线">
+                <defs>
+                  <marker id="ai-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-ai)" />
+                  </marker>
+                </defs>
+
+                <rect x="8" y="8" width="864" height="379" rx="14" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Step 1 -->
+                <g class="svg-clickable" data-inspect-id="step-in">
+                  <rect class="node-box" x="26" y="34" width="236" height="106" rx="10" fill="var(--bg-surface)" stroke="var(--layer-ai)" stroke-width="1.7" />
+                  <text x="42" y="58" font-size="11" font-weight="800" fill="var(--layer-ai)" font-family="var(--font-mono)">STEP 1 · 统一格式</text>
+                  <text x="42" y="79" font-size="13.5" font-weight="700" fill="var(--text-primary)">规整输入消息</text>
+                  <text x="42" y="100" font-size="11.5" fill="var(--text-secondary)">把系统提示词和工具列表</text>
+                  <text x="42" y="118" font-size="11.5" fill="var(--text-secondary)">收进第 0 条 SystemMessage</text>
+                </g>
+
+                <line x1="262" y1="87" x2="298" y2="87" stroke="var(--layer-ai)" stroke-width="2" marker-end="url(#ai-arr-blue)" />
+
+                <!-- Step 2 -->
+                <g class="svg-clickable" data-inspect-id="step-clean">
+                  <rect class="node-box" x="304" y="34" width="268" height="106" rx="10" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="1.7" />
+                  <text x="320" y="58" font-size="11" font-weight="800" fill="var(--layer-ai)" font-family="var(--font-mono)">STEP 2 · 发前体检</text>
+                  <text x="320" y="79" font-size="13.5" font-weight="700" fill="var(--text-primary)">清洗历史 + 照顾缓存</text>
+                  <text x="320" y="100" font-size="11.5" fill="var(--text-secondary)">• 去掉不兼容的图片/签名/残缺消息</text>
+                  <text x="320" y="118" font-size="11.5" fill="var(--text-secondary)">• 能不改开头就不改开头（保缓存）</text>
+                </g>
+
+                <line x1="572" y1="87" x2="608" y2="87" stroke="var(--layer-ai)" stroke-width="2" marker-end="url(#ai-arr-blue)" />
+
+                <!-- Step 3 -->
+                <g class="svg-clickable" data-inspect-id="step-route">
+                  <rect class="node-box" x="614" y="34" width="240" height="106" rx="10" fill="var(--bg-surface)" stroke="var(--layer-ai)" stroke-width="1.7" />
+                  <text x="630" y="58" font-size="11" font-weight="800" fill="var(--layer-ai)" font-family="var(--font-mono)">STEP 3 · 两级匹配</text>
+                  <text x="630" y="79" font-size="13.5" font-weight="700" fill="var(--text-primary)">电力公司 × 插头标准</text>
+                  <text x="630" y="100" font-size="11.5" fill="var(--text-secondary)">40+ Provider（密钥 / 网址 / 单价）</text>
+                  <text x="630" y="118" font-size="11.5" fill="var(--text-secondary)">~10 KnownApi（按协议复用代码）</text>
+                </g>
+
+                <!-- Arrow down -->
+                <line x1="734" y1="140" x2="734" y2="174" stroke="var(--layer-ai)" stroke-width="2" marker-end="url(#ai-arr-blue)" />
+
+                <!-- Wire Adapters Band -->
+                <rect x="26" y="180" width="828" height="78" rx="10" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-dasharray="5 4" stroke-width="1.3" />
+                <text x="44" y="201" font-size="11.5" font-weight="700" fill="var(--text-muted)">各家有线协议翻译器（不同厂商的怪格式都在这一层翻译掉）</text>
+
+                <rect x="44" y="212" width="148" height="34" rx="6" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+                <text x="118" y="233" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-primary)">Anthropic 协议</text>
+
+                <rect x="204" y="212" width="148" height="34" rx="6" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+                <text x="278" y="233" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-primary)">OpenAI Responses</text>
+
+                <rect x="364" y="212" width="156" height="34" rx="6" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+                <text x="442" y="233" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-primary)">OpenAI Completions</text>
+
+                <rect x="532" y="212" width="152" height="34" rx="6" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+                <text x="608" y="233" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-primary)">Google Gemini 协议</text>
+
+                <rect x="696" y="212" width="142" height="34" rx="6" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+                <text x="767" y="233" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-primary)">Bedrock / Mistral</text>
+
+                <!-- Converging Arrows -->
+                <line x1="278" y1="258" x2="380" y2="288" stroke="var(--layer-ai)" stroke-width="1.8" marker-end="url(#ai-arr-blue)" />
+                <line x1="442" y1="258" x2="442" y2="288" stroke="var(--layer-ai)" stroke-width="1.8" marker-end="url(#ai-arr-blue)" />
+                <line x1="608" y1="258" x2="504" y2="288" stroke="var(--layer-ai)" stroke-width="1.8" marker-end="url(#ai-arr-blue)" />
+
+                <!-- Step 4 -->
+                <g class="svg-clickable" data-inspect-id="step-out">
+                  <rect class="node-box" x="26" y="294" width="828" height="76" rx="12" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="2" />
+                  <text x="44" y="319" font-size="12" font-weight="800" fill="var(--layer-ai)" font-family="var(--font-mono)">STEP 4 · 唯一标准出口：EventStream</text>
+                  <text x="44" y="341" font-size="12.5" font-weight="600" fill="var(--text-primary)">不管上游是哪家模型，吐给上层的永远是同一套事件：start → thinking / text / toolcall → done 或 error</text>
+                  <text x="44" y="359" font-size="11.2" fill="var(--text-secondary)">上层 Agent 循环完全不用关心“今天连的是 Claude 还是 DeepSeek”</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="inspector-panel" data-inspector-panel></div>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>懒加载适配器（<code>*.lazy.ts</code>）和品牌类型（<code>TranscriptContext</code>）是什么？</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <ul>
+                <li><strong>懒加载（<code>*.lazy.ts</code>）</strong>：你在终端里可能只用 OpenAI，启动时没必要把 AWS Bedrock、Google Vertex 等十几家的 SDK 代码全读进内存。Pi 先放一个“空壳占位”，等你真选了某个模型才按需加载对应协议文件，启动更快。</li>
+                <li><strong>品牌类型（<code>TranscriptContext</code>）</strong>：就像机场安检盖的“已检红章”。只有经过 <code>normalizeContext()</code> 规整过的消息对象才会盖上这个 TypeScript 私有标记；底层适配器只收“盖过章”的输入，这样就算程序员粗心忘了规整，编译器直接报红拦住。</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 3: EventStream & Never-Throw Error-as-Data
+             ================================================================ -->
+        <section class="section" id="sec-event-stream">
+          <h2><span class="section-num">03</span> <code>EventStream</code> 与“错误即数据”：别让断网炸飞整个程序</h2>
+          <p>
+            调用普通本地函数时，报错很罕见，抛异常（<code>throw</code>）很合理。但调用云端大模型完全不一样：<strong>429 限流、半路断网、输出太长被截断、用户随时按 Esc 取消</strong>，这些事天天都在发生。
+          </p>
+
+          <div class="analogy-box">
+            <div class="analogy-icon">📦</div>
+            <p>
+              <strong>生活类比：快递传送带。</strong><br />
+              想象你开了一家分拣站。如果每次“寄件人填错地址”或“包裹破损”，包裹就在传送带上直接炸了（<code>throw</code> 异常），整条流水线都得停机。Pi 的做法是：<strong>哪怕失败了，也把它贴张红标签（<code>stopReason: "error"</code> 或 <code>"aborted"</code>），规规矩矩沿着同一条传送带送出来。</strong>
+            </p>
+          </div>
+
+          <p>
+            这条统一的“传送带”就是 <code>EventStream</code>。它还顺手解决了一个小矛盾：网线那边是<strong>疯狂往里推（Push）</strong>的，而你的循环代码喜欢用 <code>for await</code> <strong>一个一个慢慢取（Pull）</strong>——<code>EventStream</code> 在中间放了个小缓冲队列，两边各按各的节奏跑，互不卡住。
+          </p>
+
+          <!-- INTERACTIVE DIAGRAM 2: 7-Step EventStream State Machine -->
+          <div class="diagram-card" id="stream-stepper">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">STATE MACHINE · 单步推演</span>
+                <h3 class="diagram-title">图 2：一条 AI 回复从开始到结束的 7 个标准阶段（点“下一步”走一遍）</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 395" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="EventStream 7步协议状态机">
+                <defs>
+                  <marker id="sm-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-ai)" />
+                  </marker>
+                  <marker id="sm-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-agent)" />
+                  </marker>
+                  <marker id="sm-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-evo)" />
+                  </marker>
+                  <marker id="sm-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-coding)" />
+                  </marker>
+                </defs>
+
+                <rect x="6" y="6" width="868" height="383" rx="12" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Step 1 -->
+                <g data-step-group="1">
+                  <rect x="26" y="132" width="136" height="84" rx="10" fill="var(--bg-surface)" stroke="var(--layer-ai)" stroke-width="2" />
+                  <circle cx="42" cy="148" r="10" fill="var(--layer-ai)" />
+                  <text x="42" y="152" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">1</text>
+                  <text x="58" y="152" font-size="12" font-weight="700" fill="var(--text-primary)">发起请求</text>
+                  <text x="38" y="174" font-size="11" fill="var(--text-secondary)">立刻返回一条空流</text>
+                  <text x="38" y="191" font-size="11" fill="var(--text-secondary)">同时启动计时器</text>
+                  <text x="38" y="207" font-size="10" fill="var(--text-muted)">(仅无密钥时直接报错)</text>
+                </g>
+
+                <!-- Step 2 -->
+                <g data-step-group="2">
+                  <line data-flow-line x1="162" y1="174" x2="204" y2="174" stroke="var(--layer-ai)" stroke-width="2.2" marker-end="url(#sm-blue)" />
+                  <rect x="210" y="132" width="132" height="84" rx="10" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="2" />
+                  <circle cx="226" cy="148" r="10" fill="var(--layer-ai)" />
+                  <text x="226" y="152" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">2</text>
+                  <text x="242" y="152" font-size="12.5" font-weight="700" fill="var(--layer-ai)" font-family="var(--font-mono)">start</text>
+                  <text x="222" y="174" font-size="11" fill="var(--text-primary)">发出一张空白答复</text>
+                  <text x="222" y="191" font-size="10.8" fill="var(--text-secondary)">通知界面“AI 开始</text>
+                  <text x="222" y="207" font-size="10.8" fill="var(--text-secondary)">开口打字了”</text>
+                </g>
+
+                <!-- Middle Tracks Container -->
+                <rect x="378" y="24" width="256" height="304" rx="10" fill="none" stroke="var(--border-strong)" stroke-dasharray="5 4" />
+                <text x="506" y="43" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-muted)">按出现顺序分槽，互不干扰</text>
+
+                <!-- Step 3: Thinking -->
+                <g data-step-group="3">
+                  <path data-flow-line d="M 342 152 C 362 152, 362 92, 390 92" fill="none" stroke="var(--layer-tui)" stroke-width="2.2" marker-end="url(#sm-blue)" />
+                  <rect x="396" y="54" width="222" height="74" rx="9" fill="var(--layer-tui-soft)" stroke="var(--layer-tui)" stroke-width="1.8" />
+                  <circle cx="412" cy="70" r="10" fill="var(--layer-tui)" />
+                  <text x="412" y="74" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">3</text>
+                  <text x="428" y="74" font-size="12" font-weight="700" fill="var(--text-primary)">思考过程 (可选)</text>
+                  <text x="410" y="95" font-size="10.8" fill="var(--layer-tui)" font-family="var(--font-mono)">thinking_start → delta → end</text>
+                  <text x="410" y="114" font-size="10.8" fill="var(--text-secondary)">AI 内部打草稿，顺手存下防伪签名</text>
+                </g>
+
+                <!-- Step 4: Text -->
+                <g data-step-group="4">
+                  <line data-flow-line x1="342" y1="174" x2="390" y2="174" stroke="var(--layer-ai)" stroke-width="2.2" marker-end="url(#sm-blue)" />
+                  <rect x="396" y="138" width="222" height="72" rx="9" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="1.8" />
+                  <circle cx="412" cy="154" r="10" fill="var(--layer-ai)" />
+                  <text x="412" y="158" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">4</text>
+                  <text x="428" y="158" font-size="12" font-weight="700" fill="var(--text-primary)">正文回复 (Text)</text>
+                  <text x="410" y="179" font-size="10.8" fill="var(--layer-ai)" font-family="var(--font-mono)">text_start → delta → end</text>
+                  <text x="410" y="197" font-size="10.8" fill="var(--text-secondary)">给用户看的文字，一个碎片接一个碎片</text>
+                </g>
+
+                <!-- Step 5: ToolCall -->
+                <g data-step-group="5">
+                  <path data-flow-line d="M 342 198 C 362 198, 362 268, 390 268" fill="none" stroke="var(--layer-coding)" stroke-width="2.2" marker-end="url(#sm-amber)" />
+                  <rect x="396" y="220" width="222" height="92" rx="9" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <circle cx="412" cy="236" r="10" fill="var(--layer-coding)" />
+                  <text x="412" y="240" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">5</text>
+                  <text x="428" y="240" font-size="12" font-weight="700" fill="var(--text-primary)">工具调用 (ToolCall)</text>
+                  <text x="410" y="260" font-size="10.8" fill="var(--layer-coding)" font-family="var(--font-mono)">toolcall_start → delta → end</text>
+                  <text x="410" y="279" font-size="10.8" fill="var(--text-secondary)">就是第 1 节实验台演练的那一串</text>
+                  <text x="410" y="296" font-size="10.8" fill="var(--text-secondary)">JSON 碎片，结束时严格校验</text>
+                </g>
+
+                <!-- Step 6: Done -->
+                <g data-step-group="6">
+                  <path data-flow-line d="M 618 174 C 646 174, 646 108, 672 108" fill="none" stroke="var(--layer-agent)" stroke-width="2.2" marker-end="url(#sm-teal)" />
+                  <path data-flow-line d="M 618 256 C 646 256, 646 128, 672 128" fill="none" stroke="var(--layer-agent)" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#sm-teal)" />
+                  <rect x="678" y="54" width="176" height="118" rx="10" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="2" />
+                  <circle cx="694" cy="70" r="10" fill="var(--layer-agent)" />
+                  <text x="694" y="74" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">6</text>
+                  <text x="710" y="74" font-size="12.5" font-weight="700" fill="var(--layer-agent)" font-family="var(--font-mono)">done（正常收尾）</text>
+                  <text x="690" y="96" font-size="11" fill="var(--text-primary)">会贴上明确的原因：</text>
+                  <text x="690" y="114" font-size="10.8" fill="var(--text-secondary)">• stop：说完话了</text>
+                  <text x="690" y="131" font-size="10.8" fill="var(--text-secondary)">• toolUse：等我跑工具</text>
+                  <text x="690" y="148" font-size="10.8" fill="var(--text-secondary)">• length：写超长被截断</text>
+                </g>
+
+                <!-- Step 7: Error -->
+                <g data-step-group="7">
+                  <path data-flow-line d="M 94 216 L 94 360 L 766 360 L 766 334" fill="none" stroke="var(--layer-evo)" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#sm-rose)" />
+                  <rect x="242" y="348" width="276" height="20" rx="4" fill="var(--bg-surface)" stroke="var(--layer-evo-border)" />
+                  <text x="380" y="362" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--layer-evo)">连不上网时，不用经过 start 也可直接发 error</text>
+                  <path data-flow-line d="M 618 280 L 672 280" fill="none" stroke="var(--layer-evo)" stroke-width="2.2" marker-end="url(#sm-rose)" />
+                  <rect x="678" y="210" width="176" height="118" rx="10" fill="var(--layer-evo-soft)" stroke="var(--layer-evo)" stroke-width="2" />
+                  <circle cx="694" cy="226" r="10" fill="var(--layer-evo)" />
+                  <text x="694" y="230" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">7</text>
+                  <text x="710" y="230" font-size="12.5" font-weight="700" fill="var(--layer-evo)" font-family="var(--font-mono)">error（贴红标）</text>
+                  <text x="690" y="252" font-size="11" fill="var(--text-primary)">不抛异常，同样正常交货：</text>
+                  <text x="690" y="270" font-size="10.8" fill="var(--text-secondary)">• error：断网 / 429 限流</text>
+                  <text x="690" y="287" font-size="10.8" fill="var(--text-secondary)">• aborted：用户按 Esc 停了</text>
+                  <text x="690" y="305" font-size="10.8" fill="var(--layer-evo)">附带错误文字供上层判断</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="stepper-controls">
+              <div class="stepper-pills" data-step-pills></div>
+              <div class="stepper-buttons">
+                <button type="button" class="diagram-btn" data-step-prev>← 上一步</button>
+                <button type="button" class="diagram-btn primary" data-step-next>下一步 →</button>
+                <button type="button" class="diagram-btn" data-step-play>自动播放</button>
+                <button type="button" class="diagram-btn" data-step-reset>重置</button>
+              </div>
+            </div>
+
+            <div class="stepper-narrative">
+              <div class="stepper-step-head">
+                <span class="badge badge-ai" data-step-badge>Step 1</span>
+                <h4 class="stepper-step-title" data-step-title></h4>
+              </div>
+              <p class="stepper-step-desc" data-step-desc></p>
+              <div class="stepper-state-box" data-step-state></div>
+            </div>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>消费这段流的 12 行代码 + <code>queue / waiting</code> 双队列（异步 Channel / 推转拉模式）</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <div class="code-card" style="margin-top: 0;">
+                <div class="code-header">
+                  <div class="code-header-left">
+                    <span>consume-stream.pseudo.ts</span>
+                    <span class="code-kind-pill">原理示意代码</span>
+                  </div>
+                  <button type="button" class="copy-btn" data-copy-code>复制</button>
+                </div>
+                <pre><code><span class="tok-kw">const</span> stream = <span class="tok-fn">streamSimple</span>(model, context, { signal });
+
+<span class="tok-kw">for await</span> (<span class="tok-kw">const</span> ev <span class="tok-kw">of</span> stream) {
+  <span class="tok-kw">if</span> (ev.type === <span class="tok-str">"text_delta"</span>) ui.<span class="tok-fn">append</span>(ev.delta); <span class="tok-cm">// 实时吐字</span>
+  <span class="tok-kw">if</span> (ev.type === <span class="tok-str">"done"</span> || ev.type === <span class="tok-str">"error"</span>) {
+    <span class="tok-cm">// 成功、限流、按 Esc 取消都在这里汇合，拿统一格式的结果</span>
+    <span class="tok-kw">return await</span> stream.<span class="tok-fn">result</span>();
+  }
+}</code></pre>
+              </div>
+
+              <h4>底层是怎么把“推（Push）”转成“拉（Pull）”的？—— <code>queue</code> 与 <code>waiting</code></h4>
+              <p>
+                在 <code>packages/ai/src/utils/event-stream.ts</code> 里，其实藏着一对对称的队列。用<strong>奶茶店取餐口</strong>来记最直观（队列里装的是已翻译好的统一事件，而不是原始 SSE 碎片）：
+              </p>
+              <ul>
+                <li><strong><code>queue</code>（取餐柜台）</strong>：放的是<strong>做好了、还没人端走的事件</strong>。</li>
+                <li><strong><code>waiting</code>（等待区）</strong>：站的不是事件，而是<strong>来早了没取到东西、正在 <code>await</code> 等下一条的消费者（Promise 的 <code>resolve</code> 函数）</strong>。</li>
+              </ul>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>场景</th>
+                      <th>谁更快</th>
+                      <th>发生了什么</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>出餐快 / 取餐慢</td>
+                      <td>服务商推得快</td>
+                      <td><code>push(ev)</code> 发现 <code>waiting</code> 没人 → 暂存进柜台 <code>queue</code>；消费者稍后直接端走。</td>
+                    </tr>
+                    <tr>
+                      <td>取餐快 / 出餐慢</td>
+                      <td>上层取的快</td>
+                      <td><code>for await</code> 发现 <code>queue</code> 空了 → 领号站进 <code>waiting</code> 挂起；下一条事件一到，<code>push(ev)</code> 绕过柜台<strong>直接递给队头</strong>。</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p>
+                这套模式在并发编程里叫<strong>生产者—消费者模型下的异步队列 / Channel（推转拉适配器）</strong>：零轮询、零定时器，谁来得晚谁直接完成交接。
+              </p>
+              <ul>
+                <li><strong>为什么用双栈 <code>FifoQueue</code>？</strong> <code>incoming</code> 只管 <code>push</code>、<code>outgoing</code> 只管 <code>pop</code>，<code>outgoing</code> 空了才一次性倒过来，避免普通数组 <code>shift()</code> 反复挪动后面元素，存取都是均摊 <code>O(1)</code>。</li>
+                <li><strong>架构小提醒（无界队列）</strong>：这里 <code>queue</code> 没有设上限；单次模型回复长度有限所以没问题，但如果以后你做“每秒几万条日志/视频帧”的管道，要加最大水位线（有界队列 / 背压）。</li>
+                <li><strong>单调时钟测耗时（<code>performance.now()</code>）</strong>：记录“这一轮花了多少毫秒”时不用系统墙上时间（怕电脑自动校时导致耗时变负数），而是用只增不减的秒表。</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 4: Prompt Cache Prefix Protection (Interactive!)
+             ================================================================ -->
+        <section class="section" id="sec-prompt-cache">
+          <h2><span class="section-num">04</span> 前缀缓存（Prompt Cache）：为什么“开头改一个字”账单就翻十倍？</h2>
+          <p>
+            你刚才已经抓住了这句话的精髓：<strong>“消息序列只要在最开头改了一个字符，后面的缓存就会全部失效。”</strong>
+          </p>
+          <p>
+            之所以会这样，是因为大模型每一次回复，都会把“从第 0 条到最新一条”的所有对话重新发一遍；为了省钱和提速，云端机房会把<strong>前面完全相同的那一段</strong>的计算结果存进显存（KV Cache）。但它比对的方式非常死板——<strong>从头开始一个字一个字往下对，只要遇到第一个不一样的字，后面就算一模一样也全部作废重算！</strong>
+          </p>
+          <p>
+            下面用真实消息数组点一遍，感受一下<strong>第 10 轮临时新增一个工具</strong>时，两种写法的巨大差别：
+          </p>
+
+          <!-- INTERACTIVE LAB 2: Prompt Cache HIT/MISS Simulator -->
+          <div class="lab-card" id="cache-lab">
+            <div class="lab-header">
+              <div class="lab-title-wrap">
+                <span class="diagram-type-pill">INTERACTIVE LAB 2 · 缓存命中</span>
+                <h3 class="lab-title">实验台 2：第 10 轮临时新增一个工具（比如 db_query），缓存怎么变？</h3>
+              </div>
+            </div>
+
+            <div class="lab-tabs" data-cache-tabs></div>
+
+            <div class="lab-body">
+              <p class="lab-explain" data-cache-explain></p>
+              <div class="cache-strip" data-cache-strip></div>
+              <div class="cache-metrics" data-cache-metrics></div>
+            </div>
+          </div>
+
+          <h3>如果碰到“老式模型”不认中途插入的 <code>system</code> 小纸条怎么办？</h3>
+          <p>
+            并非所有大模型厂商都支持在聊天中途塞一条 <code>system</code> 补丁消息。<code>pi-ai</code> 干脆把兼容工作全包了：它按厂商能力分成三档自动降级，上层业务代码<strong>一行都不用改</strong>：
+          </p>
+
+          <div class="card-grid-3">
+            <div class="info-card">
+              <h4><span class="badge badge-agent">最优</span> 支持就地改 (<code>changes</code>)</h4>
+              <p>新式 API 原生支持在对话流中途增删/替换工具。Pi 把小纸条直接插在末尾，<strong>前面积累的缓存 100% 保留</strong>。</p>
+            </div>
+            <div class="info-card">
+              <h4><span class="badge badge-ai">折中</span> 只支持新增 (<code>additions</code>)</h4>
+              <p>允许中途加新工具，但不许删旧工具。如果发生“删除”，Pi 只在那一次把改动折叠回开头（失效一次），之后继续加新工具依然命中缓存。</p>
+            </div>
+            <div class="info-card">
+              <h4><span class="badge badge-neutral">兜底</span> 都不支持 (<code>none</code>)</h4>
+              <p>老式 API 只认最顶上的那一条系统消息。Pi 在发请求前一瞬间，自动把所有历史小纸条合并回第 0 条，确保老模型也能正常跑通。</p>
+            </div>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>“系统小纸条”在源码里到底长什么字段？（<code>SystemMessage</code> 与重放规则）</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <p>Pi 里的 <code>SystemMessage</code> 就是个很朴素的 JSON 对象：</p>
+              <div class="code-card" style="margin-top: 8px;">
+                <div class="code-header">
+                  <div class="code-header-left">
+                    <span>system-delta.json</span>
+                    <span class="code-kind-pill">真实结构示意</span>
+                  </div>
+                </div>
+                <pre><code>{
+  <span class="tok-str">"role"</span>: <span class="tok-str">"system"</span>,
+  <span class="tok-str">"content"</span>: <span class="tok-str">""</span>,
+  <span class="tok-str">"sections"</span>: { <span class="tok-str">"rules"</span>: <span class="tok-str">"&lt;rules&gt;- 新增一条团队规范&lt;/rules&gt;"</span> }, <span class="tok-cm">// 只改 rules 这一段</span>
+  <span class="tok-str">"toolsAdded"</span>: [{ <span class="tok-str">"name"</span>: <span class="tok-str">"db_query"</span>, <span class="tok-str">"description"</span>: <span class="tok-str">"查库"</span>, <span class="tok-str">"parameters"</span>: {...} }],
+  <span class="tok-str">"toolsRemoved"</span>: [{ <span class="tok-str">"name"</span>: <span class="tok-str">"old_tool"</span> }]
+}</code></pre>
+              </div>
+              <p>就像 Git 提交记录一样：从第 0 条按顺序把所有小纸条“重放（replay）”一遍，就能算出此时此刻完整的系统提示词和可用工具列表。</p>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 5: Cross-Model Sanitization (Before/After JSON Diff)
+             ================================================================ -->
+        <section class="section" id="sec-transform">
+          <h2><span class="section-num">05</span> 跨模型切换与历史自愈：为什么中途换个模型就报 400？</h2>
+          <p>
+            实际用 Coding Agent 时，我们经常干两件很正常的事：
+          </p>
+          <ul>
+            <li><strong>中途换模型</strong>：先用贵一点的强模型看截图分析架构，再切到便宜快模型写代码。</li>
+            <li><strong>中途按 Esc 取消</strong>：AI 刚说“我准备运行 <code>bash</code>”，你发现它理解错了，一巴掌按了停止。</li>
+          </ul>
+          <p>
+            麻烦的是：<strong>聊天记录里还留着上一轮的“遗留物”</strong>——截图、上一个模型的加密思考签名、超长的工具调用 ID，或者“发了提问却没有回答”的半截工具调用。如果不做处理直接发给下一个模型，对方服务器立刻给你甩回来一个 <code>HTTP 400 Bad Request</code>。
+          </p>
+          <p>
+            <code>pi-ai</code> 的 <code>transformMessages()</code> 会在每次发请求前当一次“安检员”。点开下面 3 个真实翻车现场，左右对照着看它悄悄帮你修了什么：
+          </p>
+
+          <!-- INTERACTIVE LAB 3: transformMessages Before/After Diff -->
+          <div class="lab-card" id="sanitize-lab">
+            <div class="lab-header">
+              <div class="lab-title-wrap">
+                <span class="diagram-type-pill">INTERACTIVE LAB 3 · 清洗前后对比</span>
+                <h3 class="lab-title">实验台 3：3 个真实 HTTP 400 翻车现场，Pi 怎么发前悄悄修好？</h3>
+              </div>
+            </div>
+
+            <div class="lab-tabs" data-san-tabs></div>
+
+            <div class="lab-body">
+              <p class="lab-explain" data-san-explain></p>
+
+              <div class="lab-split">
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span>清洗前：直接发原始历史记录</span>
+                    <span class="status-pill status-err">上游拒收 HTTP 400</span>
+                  </div>
+                  <pre data-san-before></pre>
+                </div>
+
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span>清洗后：实际发给新模型的副本</span>
+                    <span class="status-pill status-ok">校验通过 ✓</span>
+                  </div>
+                  <pre data-san-after></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout callout-tradeoff">
+            <div class="callout-title">最重要的一条底线：只洗“发出去的那份副本”，绝不删硬盘里的原记录！</div>
+            <p>
+              就像把一份彩色报告传真给黑白打印机之前，你只会在<strong>复印件</strong>上转成灰度，而不会拿黑笔把原稿涂掉。所以当你以后再切回支持看图的模型、或者事后导出会话排查报错时，你原来的截图、思考过程和报错记录依然原封不动躺在硬盘里。
+            </p>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>源码里是怎么分两遍（Two-Pass）完成这些清洗的？</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <p>在 <code>packages/ai/src/api/transform-messages.ts</code> 里，清洗严格分成两遍，因为顺序有讲究：</p>
+              <ul>
+                <li><strong>第一遍（单条翻译）</strong>：先把每条消息按目标模型能力翻译——降级图片、丢弃跨模型的思考签名、把 <code>toolCall.id</code> 和对应的 <code>toolResult.toolCallId</code> 同步改成合法短 ID。<em>（小细节：Anthropic / Bedrock 不允许“报错的工具结果”里直接塞图片，也会在这一层把图片拆到后面附带。）</em></li>
+                <li><strong>第二遍（修补结构配对）</strong>：等单条内容都合法后，再从头扫一遍维护“提问—回答”成对规则——跳过报错/中断的残缺助手轮次、给缺席结果的孤儿 <code>toolCall</code> 补一条合成错误结果、把不小心夹在中间的 <code>system</code> 小纸条挪到该批结果后面。</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 6: Source Pointers & Summary
+             ================================================================ -->
+        <section class="section" id="sec-sources">
+          <h2><span class="section-num">06</span> Pi 源码指针与本课小结</h2>
+          <p>现在你已经建立了直观画面，如果哪天想回 Pi 源码里印证本课的细节，只需要顺着这 5 个文件看：</p>
+
+          <div class="source-list">
+            <div class="source-item">
+              <div class="source-path">packages/ai/src/utils/streaming-json.ts</div>
+              <div class="source-desc">实验台 1 背后：一边收碎片一边安全预览的增量 JSON 解析器（含 Copy Credit 限流）。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/ai/src/models.ts</div>
+              <div class="source-desc">第 2 节背后：<code>Provider</code>（电力公司）与 <code>KnownApi</code>（插头标准）两级解耦分发。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/ai/src/utils/event-stream.ts</div>
+              <div class="source-desc">第 3 节背后：135 行的 <code>EventStream</code> 传送带、双栈队列与秒表计时。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/ai/src/utils/transcript.ts</div>
+              <div class="source-desc">实验台 2 背后：<code>SystemMessage</code> 小纸条重放与三档缓存降级策略。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/ai/src/api/transform-messages.ts</div>
+              <div class="source-desc">实验台 3 背后：发请求前的无副作用“两遍安检”清洗器。</div>
+            </div>
+          </div>
+
+          <div class="callout callout-invariant">
+            <div class="callout-title">本课 4 句大白话总结</div>
+            <ul>
+              <li>工具调用本质就是<strong>模型吐出一段 JSON 文字</strong>；流式传输让它像打字机一样碎成几十片飘过来，所以“预览”可以猜，“执行”必须等收齐严格校验。</li>
+              <li>把<strong>厂商（Provider）</strong>和<strong>协议（KnownApi）</strong>拆开，接 40 家模型只需要维护约 10 套通信代码。</li>
+              <li>网络断线、限流、按 Esc 都很常见——<code>EventStream</code> 把故障贴红标签走同一条传送带送出，上层循环再也不怕被异常炸崩。</li>
+              <li><strong>不动第 0 条</strong>是在保前缀缓存的钱，<strong>只洗副本不改原稿</strong>是在保跨模型切换不报 400 且历史永不丢失。</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Lesson Footer Pager -->
+        <div class="lesson-pager">
+          <a class="pager-card" href="01-overview.html">
+            <span class="pager-label">← 上一课</span>
+            <span class="pager-title">第 01 课：全景鸟瞰与四层架构</span>
+          </a>
+          <a class="pager-card pager-next" href="03-agent-core.html">
+            <span class="pager-label">下一课 →</span>
+            <span class="pager-title">第 03 课：agent-core 双层循环与实时干预</span>
+          </a>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script defer src="../assets/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      function esc(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      }
+
+      /* ====================================================================
+         LAB 1: Streaming Tool-Call JSON Frame-by-Frame Demo
+         ==================================================================== */
+      var jsonFrames = [
+        {
+          label: "帧 1",
+          badge: "Frame 1 · 刚开头",
+          explain: "模型刚吐出第一个字元：只有左花括号和半个字段名 <code>\"pa</code>。连完整的键名都还没收齐。",
+          prev: "",
+          chunk: '{"pa',
+          stdOk: false,
+          stdBadge: "SyntaxError",
+          stdText: "JSON.parse('{\"pa')\n\n✗ Uncaught SyntaxError:\n  Unterminated string in JSON\n  （标准解析器直接崩溃）",
+          piBadge: "暂不展示",
+          piText: "undefined\n\n// 键名还没闭合，\n// 安全忽略，不报错、不闪烁"
+        },
+        {
+          label: "帧 2",
+          badge: "Frame 2 · 半个路径",
+          explain: "第 2 片到达后，键名 <code>\"path\"</code> 闭合了，但它的值 <code>\"he</code> 只到了前两个字母。",
+          prev: '{"pa',
+          chunk: 'th": "he',
+          stdOk: false,
+          stdBadge: "SyntaxError",
+          stdText: "JSON.parse('{\"path\": \"he')\n\n✗ Uncaught SyntaxError:\n  Unterminated string in JSON",
+          piBadge: "实时预览",
+          piText: '{\n  "path": "he"\n}\n\n// 容错补齐引号与括号，\n// 界面已经能显示字段名了'
+        },
+        {
+          label: "帧 3",
+          badge: "Frame 3 · 路径完成",
+          explain: "现在文件名 <code>\"hello.ts\"</code> 已经完整，紧接着开始写第二个参数 <code>\"content\"</code>。",
+          prev: '{"path": "he',
+          chunk: 'llo.ts", "con',
+          stdOk: false,
+          stdBadge: "SyntaxError",
+          stdText: "JSON.parse('...\"llo.ts\", \"con')\n\n✗ Uncaught SyntaxError:\n  Unexpected end of JSON input",
+          piBadge: "实时预览",
+          piText: '{\n  "path": "hello.ts"\n}\n\n// 界面提示：正在写 hello.ts…\n// 尚未开始的 content 先不显示'
+        },
+        {
+          label: "帧 4",
+          badge: "Frame 4 · 正文生长",
+          explain: "写 500 行文件时，现实中会在这里停留几百帧——代码一行一行往里长。但引号和右花括号都还没到！",
+          prev: '{"path": "hello.ts", "con',
+          chunk: 'tent": "console.log(',
+          stdOk: false,
+          stdBadge: "SyntaxError",
+          stdText: "JSON.parse('...\"console.log(')\n\n✗ Uncaught SyntaxError:\n  Unterminated string in JSON",
+          piBadge: "实时预览",
+          piText: '{\n  "path": "hello.ts",\n  "content": "console.log("\n}\n\n// 用户无需傻等30秒，\n// 实时看到 AI 正在写的代码'
+        },
+        {
+          label: "帧 5",
+          badge: "Frame 5 · 遇转义符",
+          explain: "网络包恰好断在一个孤零零的反斜杠 <code>\\</code> 后面（原本想传换行符 <code>\\n</code>）。Pi 会聪明地把它先攥在手里，等下一片到来再拼。",
+          prev: '{"path": "hello.ts", "content": "console.log(',
+          chunk: "'hi');\\",
+          stdOk: false,
+          stdBadge: "SyntaxError",
+          stdText: "JSON.parse('...\\'hi\\');\\\\')\n\n✗ Uncaught SyntaxError:\n  Bad escape sequence / unterminated",
+          piBadge: "暂存半个转义",
+          piText: "{\n  \"path\": \"hello.ts\",\n  \"content\": \"console.log('hi');\"\n}\n\n// 半截反斜杠不露馅，\n// 等下一帧 'n' 到来再合体"
+        },
+        {
+          label: "帧 6 (正常收齐)",
+          badge: "Frame 6 · toolcall_end",
+          explain: "最后一个右花括号 <code>}</code> 终于落地！此时触发 <code>toolcall_end</code>，Pi 用<strong>严格解析器</strong>验证整段原文——通过后才允许去硬盘创建文件。",
+          prev: '{"path": "hello.ts", "content": "console.log(\'hi\');\\',
+          chunk: 'n"}',
+          stdOk: true,
+          stdBadge: "解析成功 ✓",
+          stdText: "{\n  \"path\": \"hello.ts\",\n  \"content\": \"console.log('hi');\\n\"\n}\n\n✓ 原文完整合法！\n  允许交给 write 工具执行",
+          piBadge: "放行执行 ✓",
+          piText: "{\n  \"path\": \"hello.ts\",\n  \"content\": \"console.log('hi');\\n\"\n}\n\n// 严格校验通过 → 创建文件"
+        },
+        {
+          label: "帧 7 (异常截断)",
+          badge: "异常演练 · 半路断了",
+          explain: "反例：假如写到一半触及输出长度上限，最后的 <code>\"}</code> 丢了。虽然容错预览勉强拼出了对象，但严格解析失败——Pi 立刻打上 <code>argumentsError</code>，<strong>坚决拒绝执行！</strong>",
+          prev: '{"path": "hello.ts", "content": "console.log(\'hi\');',
+          chunk: "  [连接突然中断]",
+          stdOk: false,
+          stdBadge: "严格校验失败",
+          stdText: "✗ 原文缺少闭合的 \" 与 }\n\n→ ToolCall.arguments = {}\n→ ToolCall.argumentsError =\n  \"Arguments are not valid JSON\"",
+          piBadge: "安全熔断！",
+          piText: "预览虽能显示半截代码，\n但执行层看到 argumentsError\n\n✗ 拒绝写入半截坏文件！\n  把错误告诉模型让它重试"
+        }
+      ];
+
+      (function initJsonLab() {
+        var root = document.getElementById("json-frame-lab");
+        if (!root) return;
+        var tabsEl = root.querySelector("[data-jf-tabs]");
+        var prevBtn = root.querySelector("[data-jf-prev]");
+        var nextBtn = root.querySelector("[data-jf-next]");
+        var explainEl = root.querySelector("[data-jf-explain]");
+        var rawEl = root.querySelector("[data-jf-raw]");
+        var stdEl = root.querySelector("[data-jf-std]");
+        var piEl = root.querySelector("[data-jf-pi]");
+        var fBadge = root.querySelector("[data-jf-frame-badge]");
+        var sBadge = root.querySelector("[data-jf-std-badge]");
+        var pBadge = root.querySelector("[data-jf-pi-badge]");
+        var idx = 0;
+
+        jsonFrames.forEach(function (f, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = f.label;
+          b.addEventListener("click", function () { render(i); });
+          tabsEl.appendChild(b);
+        });
+
+        function render(n) {
+          idx = Math.max(0, Math.min(jsonFrames.length - 1, n));
+          var f = jsonFrames[idx];
+          tabsEl.querySelectorAll(".lab-tab").forEach(function (b, i) {
+            b.classList.toggle("is-active", i === idx);
+          });
+          prevBtn.disabled = idx === 0;
+          nextBtn.disabled = idx === jsonFrames.length - 1;
+          explainEl.innerHTML = f.explain;
+          fBadge.textContent = f.badge;
+          rawEl.innerHTML =
+            '<span class="tok-cm">// 已收到 + </span><span class="chunk-highlight">本帧新到</span>\n\n' +
+            esc(f.prev) +
+            '<span class="chunk-highlight">' + esc(f.chunk) + '</span>';
+          stdEl.textContent = f.stdText;
+          sBadge.textContent = f.stdBadge;
+          sBadge.className = "status-pill " + (f.stdOk ? "status-ok" : "status-err");
+          piEl.textContent = f.piText;
+          pBadge.textContent = f.piBadge;
+          pBadge.className = "status-pill " + (idx === 6 ? "status-err" : (f.stdOk ? "status-ok" : "status-warn"));
+        }
+
+        prevBtn.addEventListener("click", function () { render(idx - 1); });
+        nextBtn.addEventListener("click", function () { render(idx + 1); });
+        render(0);
+      })();
+
+      /* ====================================================================
+         Diagram 1: pi-ai Two-Level Architecture Inspector
+         ==================================================================== */
+      window.PiLearn.createDiagramInspector({
+        containerId: "piai-arch",
+        initialId: "step-out",
+        dimUnselected: false,
+        items: {
+          "step-in": {
+            badge: "Step 1 · 统一格式",
+            badgeClass: "badge-ai",
+            title: "把系统提示词和工具清单规整进消息流",
+            body: "调用方传入的提示词、工具清单和对话历史，在这里被统一规整成“以 SystemMessage 打头的纯消息数组”，避免后面的协议代码还要同时翻两三个地方找提示词。",
+            meta: [
+              { label: "形象理解", value: "上飞机前把随身行李统一装箱贴标" },
+              { label: "对应源码", value: "packages/ai/src/utils/transcript.ts" }
+            ]
+          },
+          "step-clean": {
+            badge: "Step 2 · 发前体检",
+            badgeClass: "badge-ai",
+            title: "清洗历史雷区 + 保护前缀缓存",
+            body: "发出请求前做两件看不见却超重要的事：一是按目标模型能力洗掉会触发 HTTP 400 的脏内容（实验台 3）；二是尽量不改动前面的老消息，保住前缀缓存（实验台 2）。",
+            meta: [
+              { label: "关键底线", value: "只改发送副本，硬盘原始聊天记录一字不动" },
+              { label: "对应源码", value: "packages/ai/src/api/transform-messages.ts" }
+            ]
+          },
+          "step-route": {
+            badge: "Step 3 · 两级匹配",
+            badgeClass: "badge-ai",
+            title: "Provider（电力公司）× KnownApi（插头标准）",
+            body: "查表找到这台模型属于哪家电力公司（拿钥匙、地址、单价），再用它声明的插头标准（比如 openai-completions）选中对应的协议翻译器。几十家厂商共用少数几套核心代码。",
+            meta: [
+              { label: "扩展成本", value: "接一家兼容 OpenAI 的新厂商通常只需加配置，不用重写流解析" },
+              { label: "对应源码", value: "packages/ai/src/models.ts · src/api/*.lazy.ts" }
+            ]
+          },
+          "step-out": {
+            badge: "Step 4 · 唯一标准出口",
+            badgeClass: "badge-ai",
+            title: "EventStream（统一传送带）",
+            body: "不管是 Anthropic、OpenAI 还是 Gemini，它们原本的流式包格式五花八门；经过翻译器出来后，全变成同一套 start / thinking / text / toolcall / done / error 事件，且断网与取消都贴红标走同一通道。",
+            meta: [
+              { label: "最大好处", value: "上层 Agent 循环只需写一份逻辑，通吃所有模型厂商" },
+              { label: "对应源码", value: "packages/ai/src/utils/event-stream.ts" }
+            ]
+          }
+        }
+      });
+
+      /* ====================================================================
+         Diagram 2: EventStream 7-Step State Machine
+         ==================================================================== */
+      window.PiLearn.createStepPlayer({
+        containerId: "stream-stepper",
+        intervalMs: 2800,
+        steps: [
+          {
+            badge: "Step 1 · 发起请求",
+            badgeClass: "badge-ai",
+            title: "先递给你一条“空传送带”",
+            desc: "调用 <code>streamSimple()</code> 不会干等网络回应，而是立刻同步返回一个 <code>EventStream</code> 对象并按下秒表计时。注意：只有“连 API Key 都没有”这种本地低级错误会当场报错。",
+            state: "stream = 创建传送带  |  秒表开始计时 (performance.now())"
+          },
+          {
+            badge: "Step 2 · 协议握手",
+            badgeClass: "badge-ai",
+            title: "start：发出一张空白答复草稿",
+            desc: "服务端连通后，传送带上的第一条消息永远是 <code>start</code>，里面装着一张空白的助手消息对象 <code>partial</code>。界面收到它就知道：“AI 接单了，马上要开始打字”。",
+            state: "event: { type: \"start\", partial: { role: \"assistant\", content: [] } }"
+          },
+          {
+            badge: "Step 3 · 思考块",
+            badgeClass: "badge-tui",
+            title: "thinking：AI 内部打草稿（开启推理时）",
+            desc: "如果模型开了深度思考，它会先往 0 号槽里吐思考过程（<code>thinking_start → thinking_delta → thinking_end</code>）。顺便还会把厂商发来的防伪签名存起来，下一轮原样带回去。",
+            state: "content[0]: { type: \"thinking\", thinking: \"先看看需要改哪个文件...\" }"
+          },
+          {
+            badge: "Step 4 · 正文块",
+            badgeClass: "badge-ai",
+            title: "text：给用户看的自然语言回复",
+            desc: "接下来 AI 要说的话落在新的槽位（比如 1 号槽），和思考块分开，这样界面可以把“思考过程”折叠起来，只把正文高亮展示出来。",
+            state: "content[1]: { type: \"text\", text: \"好的，我马上帮你创建 hello.ts。\" }"
+          },
+          {
+            badge: "Step 5 · 工具调用块",
+            badgeClass: "badge-coding",
+            title: "toolcall：吐出第 1 节那种 JSON 碎片",
+            desc: "如果 AI 想调用工具，它会在 2 号槽里一片一片吐出参数 JSON。途中做安全的容错预览，收到最后一片时严格校验——坏了就标 <code>argumentsError</code>，绝不乱执行。",
+            state: "content[2]: { type: \"toolCall\", name: \"write\", arguments: { path: \"hello.ts\", ... } }"
+          },
+          {
+            badge: "Step 6 · 正常收尾",
+            badgeClass: "badge-agent",
+            title: "done：贴绿标收尾，结清耗时与账单",
+            desc: "回答正常完成！<code>done</code> 会明确写上结束原因：<code>stop</code>（答完了）、<code>toolUse</code>（停下来等你跑工具）、或 <code>length</code>（字数超上限被截断）。同时记录本次花了多少毫秒和多少钱。",
+            state: "stopReason: \"toolUse\"  |  durationMs: 1420  |  usage/cost 已结清"
+          },
+          {
+            badge: "Step 7 · 异常收尾",
+            badgeClass: "badge-evo",
+            title: "error：断网 / 限流 / 按 Esc 贴红标走同一通道",
+            desc: "不管是一开始就没连上网，还是流到一半 Wi-Fi 断了、或者你按了 Esc 取消，Pi 都<strong>不抛异常炸掉主流程</strong>，而是发出一条带 <code>error</code> 或 <code>aborted</code> 标签的结束消息，让上层稳稳接住。",
+            state: "stopReason: \"aborted\"  |  errorMessage: \"Request aborted\"  |  程序安然无恙"
+          }
+        ]
+      });
+
+      /* ====================================================================
+         LAB 2: Prompt Cache Prefix HIT/MISS Simulator
+         ==================================================================== */
+      var cacheScenarios = [
+        {
+          label: "① 第 9 轮（平时状态）",
+          explain: "前 9 轮的工具清单和系统提示词都没变。云端机房从第 0 条一路往后比对，发现一字不差——<strong>整段历史全部命中缓存</strong>，只需要为最新那一小句用户提问付全价。",
+          slots: [
+            { idx: "[0]", text: "System: 你是编程助手 | tools: [read, bash, edit, write]", kind: "hit", tag: "CACHE HIT" },
+            { idx: "[1..16]", text: "前 8 轮对话与读过的大段代码（共约 30,000 tokens）", kind: "hit", tag: "CACHE HIT" },
+            { idx: "[17]", text: "User (Turn 9): “帮我看看登录逻辑有没有 bug”", kind: "new", tag: "新计算" }
+          ],
+          metrics: [
+            { label: "缓存命中 Token", value: "30,000" },
+            { label: "需全价重算 Token", value: "~20" },
+            { label: "状态评估", value: "省钱又飞快 ✓" }
+          ]
+        },
+        {
+          label: "② 传统做法：第 10 轮改开头",
+          explain: "第 10 轮你想加一个 <code>db_query</code> 工具。传统做法是直接回头改 <code>[0]</code> 里的工具清单。结果就像多米诺骨牌倒下——<strong>第 0 条变了 1 个单词，后面 30,000 个 token 全部失效重算！</strong>",
+          slots: [
+            { idx: "[0]", text: "System: ... | tools: [read, bash, edit, write, +db_query] ← 改了开头!", kind: "miss", tag: "已改动 ✗" },
+            { idx: "[1..17]", text: "前 9 轮对话与代码（虽然一字未改，但前缀已断，被迫重算!）", kind: "miss", tag: "CACHE MISS" },
+            { idx: "[18]", text: "User (Turn 10): “顺便查一下用户表结构”", kind: "new", tag: "新计算" }
+          ],
+          metrics: [
+            { label: "缓存命中 Token", value: "0" },
+            { label: "需全价重算 Token", value: "30,050" },
+            { label: "账单/延迟", value: "飙升 4~10 倍 ✗" }
+          ]
+        },
+        {
+          label: "③ Pi 做法：尾部贴“小纸条”",
+          explain: "Pi <strong>坚决不碰第 0 条</strong>！它在聊天记录末尾追加一条小小的 <code>system</code> 补丁消息，告诉模型“从这里起多了一个 <code>db_query</code> 工具”。前面 30,000 tokens 一个字节没动，<strong>继续 100% 命中缓存！</strong>",
+          slots: [
+            { idx: "[0]", text: "System: 你是编程助手 | tools: [read, bash, edit, write]（原封不动）", kind: "hit", tag: "CACHE HIT ✓" },
+            { idx: "[1..17]", text: "前 9 轮对话与大段代码（共约 30,000 tokens，原封不动）", kind: "hit", tag: "CACHE HIT ✓" },
+            { idx: "[18]", text: "System 补丁: toolsAdded = [db_query]  ← 追加在末尾", kind: "new", tag: "仅算新增" },
+            { idx: "[19]", text: "User (Turn 10): “顺便查一下用户表结构”", kind: "new", tag: "仅算新增" }
+          ],
+          metrics: [
+            { label: "缓存命中 Token", value: "30,000" },
+            { label: "需全价重算 Token", value: "~120" },
+            { label: "状态评估", value: "稳稳省钱 ✓" }
+          ]
+        }
+      ];
+
+      (function initCacheLab() {
+        var root = document.getElementById("cache-lab");
+        if (!root) return;
+        var tabsEl = root.querySelector("[data-cache-tabs]");
+        var explainEl = root.querySelector("[data-cache-explain]");
+        var stripEl = root.querySelector("[data-cache-strip]");
+        var metricsEl = root.querySelector("[data-cache-metrics]");
+
+        cacheScenarios.forEach(function (sc, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = sc.label;
+          b.addEventListener("click", function () { render(i); });
+          tabsEl.appendChild(b);
+        });
+
+        function render(idx) {
+          var sc = cacheScenarios[idx];
+          tabsEl.querySelectorAll(".lab-tab").forEach(function (b, i) {
+            b.classList.toggle("is-active", i === idx);
+          });
+          explainEl.innerHTML = sc.explain;
+          stripEl.innerHTML = sc.slots.map(function (s) {
+            var cls = s.kind === "hit" ? "is-hit" : (s.kind === "miss" ? "is-miss" : "is-new");
+            return (
+              '<div class="cache-slot ' + cls + '">' +
+              '  <div class="cache-slot-left">' +
+              '    <span class="cache-slot-idx">' + esc(s.idx) + '</span>' +
+              '    <span class="cache-slot-text">' + esc(s.text) + '</span>' +
+              '  </div>' +
+              '  <span class="cache-badge ' + s.kind + '">' + esc(s.tag) + '</span>' +
+              '</div>'
+            );
+          }).join("");
+          metricsEl.innerHTML = sc.metrics.map(function (m) {
+            return '<div class="cache-metric"><span>' + esc(m.label) + '</span><strong>' + esc(m.value) + '</strong></div>';
+          }).join("");
+        }
+
+        render(0);
+      })();
+
+      /* ====================================================================
+         LAB 3: transformMessages Before/After JSON Diff
+         ==================================================================== */
+      var sanitizeCases = [
+        {
+          label: "① 切到纯文本 & 换一家模型",
+          explain: "你刚才让模型 A（支持看图和思考）分析了报错截图，现在切到<strong>不支持看图</strong>的模型 B 继续聊。直接发过去会立刻因“不识别图片”和“思考签名对不上”报错 400。Pi 在发出的副本里把图片换成文字占位、丢弃旧模型专属思考签名，并同步改短超长 ID。",
+          before:
+            '[\n' +
+            '  { role: "user", content: [\n' +
+            '      { type: "text", text: "看下这个报错" },\n' +
+            '<span class="diff-line-bad">      { type: "image", data: "iVBORw0KGgo..." }  // B看不懂图!</span>' +
+            '  ]},\n' +
+            '  { role: "assistant", model: "model-A", content: [\n' +
+            '<span class="diff-line-bad">      { type: "thinking", signature: "A_enc_xyz" }, // 别家签名!</span>' +
+            '<span class="diff-line-bad">      { type: "toolCall", id: "call|very_long_450_chars..." }</span>' +
+            '  ]}\n' +
+            ']',
+          after:
+            '[\n' +
+            '  { role: "user", content: [\n' +
+            '      { type: "text", text: "看下这个报错" },\n' +
+            '<span class="diff-line-good">      { type: "text", text: "(image omitted: model does not support images)" }</span>' +
+            '  ]},\n' +
+            '  { role: "assistant", model: "model-A", content: [\n' +
+            '<span class="diff-line-note">      // 旧模型思考签名已安全跳过（硬盘原记录仍在）</span>' +
+            '<span class="diff-line-good">      { type: "toolCall", id: "call_short_01" } // 同步重写对应 result ID</span>' +
+            '  ]}\n' +
+            ']'
+        },
+        {
+          label: "② 中途按 Esc 留下“孤儿工具调用”",
+          explain: "AI 刚发出一条 <code>bash</code> 工具调用，还没来得及返回结果，你就发了新问题。几乎所有大模型 API 都有死规矩：<strong>每个 toolCall 后面必须紧跟一个对应的 toolResult</strong>，缺了就报 HTTP 400。Pi 会自动在副本里补上一张“没有提供结果”的占位回复。",
+          before:
+            '[\n' +
+            '  { role: "assistant", content: [\n' +
+            '      { type: "toolCall", id: "tc_7", name: "bash" }\n' +
+            '  ]},\n' +
+            '<span class="diff-line-bad">  // 缺了 tc_7 的 toolResult！直接跳到了新提问</span>' +
+            '  { role: "user", content: "算了，先别跑命令，帮我改标题" }\n' +
+            ']',
+          after:
+            '[\n' +
+            '  { role: "assistant", content: [\n' +
+            '      { type: "toolCall", id: "tc_7", name: "bash" }\n' +
+            '  ]},\n' +
+            '<span class="diff-line-good">  { role: "toolResult", toolCallId: "tc_7", toolName: "bash",</span>' +
+            '<span class="diff-line-good">    isError: true, content: [{ type: "text", text: "No result provided" }] },</span>' +
+            '  { role: "user", content: "算了，先别跑命令，帮我改标题" }\n' +
+            ']'
+        },
+        {
+          label: "③ 工具调用中间夹了系统小纸条",
+          explain: "有时候一条 <code>system</code> 增量小纸条恰好出现在 <code>toolCall</code> 和它的 <code>toolResult</code> 中间。如果原样发出去，上游会以为“toolCall 没配对就被打断了”。Pi 先把小纸条暂存一下，等工具结果齐了再放出来！",
+          before:
+            '[\n' +
+            '  { role: "assistant", content: [{ type: "toolCall", id: "tc_9" }] },\n' +
+            '<span class="diff-line-bad">  { role: "system", toolsAdded: [new_tool] }, // 夹在中间打断了配对!</span>' +
+            '  { role: "toolResult", toolCallId: "tc_9", content: [...] }\n' +
+            ']',
+          after:
+            '[\n' +
+            '  { role: "assistant", content: [{ type: "toolCall", id: "tc_9" }] },\n' +
+            '  { role: "toolResult", toolCallId: "tc_9", content: [...] },\n' +
+            '<span class="diff-line-good">  { role: "system", toolsAdded: [new_tool] }  // 等结果齐了再放出 ✓</span>' +
+            ']'
+        }
+      ];
+
+      (function initSanitizeLab() {
+        var root = document.getElementById("sanitize-lab");
+        if (!root) return;
+        var tabsEl = root.querySelector("[data-san-tabs]");
+        var explainEl = root.querySelector("[data-san-explain]");
+        var beforeEl = root.querySelector("[data-san-before]");
+        var afterEl = root.querySelector("[data-san-after]");
+
+        sanitizeCases.forEach(function (c, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = c.label;
+          b.addEventListener("click", function () { render(i); });
+          tabsEl.appendChild(b);
+        });
+
+        function render(idx) {
+          var c = sanitizeCases[idx];
+          tabsEl.querySelectorAll(".lab-tab").forEach(function (b, i) {
+            b.classList.toggle("is-active", i === idx);
+          });
+          explainEl.innerHTML = c.explain;
+          beforeEl.innerHTML = c.before;
+          afterEl.innerHTML = c.after;
+        }
+
+        render(0);
+      })();
+    });
+  </script>
+</body>
+</html>
