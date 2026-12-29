@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 08 课：仓库演进地图与 Agent Harness 架构决策清单 — Pi Harness 架构精读</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <div class="sidebar-scrim"></div>
+  <div class="app-layout">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <a class="brand-link" href="../index.html">
+          <div class="brand-mark">π</div>
+          <div class="brand-text">
+            <strong>Pi Harness 架构精读</strong>
+            <span>基于 Pi 源码仓库提炼</span>
+          </div>
+        </a>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group-label">导航</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="../index.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">00</span>
+              <span class="nav-title">课程总览与路线图</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">经典四层主线</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="01-overview.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">01</span>
+              <span class="nav-title">全景鸟瞰与四层架构</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="02-pi-ai.html">
+              <span class="nav-dot dot-ai"></span>
+              <span class="nav-num">02</span>
+              <span class="nav-title">pi-ai 统一流式协议</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="03-agent-core.html">
+              <span class="nav-dot dot-agent"></span>
+              <span class="nav-num">03</span>
+              <span class="nav-title">agent-core 双层循环</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="04-tools.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">04</span>
+              <span class="nav-title">极简工具集与工程防线</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="05-session-context.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">05</span>
+              <span class="nav-title">树状会话与上下文工程</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="06-extensions-skills.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">06</span>
+              <span class="nav-title">扩展、Skills 与信任边界</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="07-modes-tui.html">
+              <span class="nav-dot dot-tui"></span>
+              <span class="nav-num">07</span>
+              <span class="nav-title">多运行形态与 pi-tui 渲染</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">仓库演进地图</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="08-evolution-map.html" class="active">
+              <span class="nav-dot dot-evo"></span>
+              <span class="nav-num">08</span>
+              <span class="nav-title">现代 Pi 演进与 12 包全景</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="page-toc">
+          <div class="nav-group-label">本课小节</div>
+          <ul class="page-toc-list">
+            <li><a href="#sec-ceilings">1. 经典单进程架构的三面天花板</a></li>
+            <li><a href="#sec-12-packages">2. 12 包全景交互地图</a></li>
+            <li><a href="#sec-evolution-lab">3. 痛点 → 演进方案前后对比</a></li>
+            <li><a href="#sec-checklist">4. 毕业礼：Harness 8 项架构决策清单</a></li>
+            <li><a href="#sec-sources">5. 源码指针与结语</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>第 08 / 08 课</span>
+        <span>收官 · 演进全景</span>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" data-menu-toggle aria-label="打开菜单">☰</button>
+          <div class="breadcrumb">
+            <a href="../index.html">课程总览</a>
+            <span>/</span>
+            <strong>第 08 课 · 仓库演进地图与 12 包全景</strong>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="theme-btn" data-theme-toggle>
+            <span data-theme-icon>☾</span>
+            <span data-theme-label>暗色模式</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Hero -->
+        <section class="lesson-hero">
+          <div class="lesson-eyebrow">
+            <span class="badge badge-neutral">第 08 课 · 收官</span>
+            <span class="badge badge-evo">现代 Pi 演进全景</span>
+            <span class="badge badge-neutral">12 包地图 · 8 项架构决策清单</span>
+          </div>
+          <h1>仓库演进地图：从经典单进程 Harness 到现代 Pi 12 包全景</h1>
+          <p class="lesson-lead">
+            恭喜你走完了经典 Pi 四层架构（<code>pi-ai → pi-agent-core → pi-coding-agent → pi-tui</code>）的全部主线！最后一课我们站高一层：<strong>这套经典单进程架构在哪些真实边界上会撞到天花板？为什么 Pi 源码仓库里又长出了 <code>codemode / durable / env / chord</code> 等其余 8 个包？</strong>最后送你一份可直接拿来审查任何 Agent Harness 的 8 项架构决策清单。
+          </p>
+
+          <div class="hero-meta-grid">
+            <div class="hero-meta-card">
+              <div class="meta-label">核心视野</div>
+              <div class="meta-value">看清仓库里的“经典单进程线”与“现代持久化线”如何共享底座</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">本课交互</div>
+              <div class="meta-value">12 包全景可点击地图 · 4 组经典痛点 vs 新一代演进对比实验台</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">带走的武器</div>
+              <div class="meta-value">设计或指挥 AI 构建 Agent Harness 时必拍板的 8 个核心问题清单</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 1: Three Ceilings of Classic Single-Process Harness
+             ================================================================ -->
+        <section class="section" id="sec-ceilings">
+          <h2><span class="section-num">01</span> 经典单进程 Harness 的三面天花板</h2>
+          <p>
+            前七课拆解的经典 4 层架构在“单人、本机终端、即时对话”场景下几乎无懈可击。但只要把 Agent 推向更复杂、更长程、跨机器或多人多端的生产环境，三面天然天花板就会显现出来：
+          </p>
+
+          <div class="card-grid-3">
+            <div class="info-card">
+              <h4><span class="badge badge-evo">天花板 ①</span> 中间工具结果撑爆上下文</h4>
+              <p>想扫描 20 个文件只提取 3 个字段？传统循环要调 20 次 <code>read</code>，把几十 KB 中间垃圾全塞进 LLM 上下文。于是诞生了 <strong><code>pi-codemode</code></strong>：让模型写一段沙箱 JS 本地跑完循环，只把最终结果交回上下文！</p>
+            </div>
+            <div class="info-card">
+              <h4><span class="badge badge-evo">天花板 ②</span> 进程一崩，在途任务就断</h4>
+              <p>经典循环的状态跑在内存里——如果模型答到一半、或子任务跑到一半进程被杀/重启，在途进度就断了。于是诞生了 <strong><code>pi-durable</code></strong>：先原子写存储、再展示，重启自动从最后一个检查点断点续跑！</p>
+            </div>
+            <div class="info-card">
+              <h4><span class="badge badge-evo">天花板 ③</span> 单机单进程与多端协作</h4>
+              <p>想把工具跑在远程 GPU 机器上但密钥留本地？于是有了 <strong><code>pi-env</code></strong>（Rust SSH 守护进程）。想让服务端、Worker 和浏览器标签页共享状态并热更新插件？于是有了 <strong><code>chord</code></strong> 对象运行时（支撑 <code>apps/p2</code> / <code>p4</code>）。</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 2: Interactive 12-Package Panorama Map
+             ================================================================ -->
+        <section class="section" id="sec-12-packages">
+          <h2><span class="section-num">02</span> Pi 仓库 12 包全景交互地图（核对自真实依赖）</h2>
+          <p>
+            打开 Pi 源码仓库的 <code>packages/</code> 目录时，不要被 12 个包吓住——按真实依赖关系排开后，它其实是一张极其工整的三层地图。特别注意一个源码事实：<strong>新一代 <code>pi-durable</code> 并不是套在 <code>pi-agent-core</code> 外面，而是直接构建在 <code>pi-ai + chord</code> 之上</strong>，与经典单进程线并肩共用同一批零依赖底座！
+          </p>
+          <p>
+            点击下方地图里的<strong>任意一个包</strong>，查看它在整个体系里的定位与真实内部依赖：
+          </p>
+
+          <!-- INTERACTIVE DIAGRAM 1: 12-Package Panorama Map -->
+          <div class="diagram-card" id="mono-map">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">MONOREPO · 12 包全景</span>
+                <h3 class="diagram-title">图 1：Pi 仓库 12 个包的真实分层与两条并行演进线（点击任意包检视）</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 435" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pi Monorepo 12 包全景交互地图">
+                <rect x="6" y="6" width="868" height="423" rx="14" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Band 1: Two Parallel Harness Tracks (Top) -->
+                <rect x="22" y="24" width="408" height="128" rx="11" fill="var(--layer-coding-soft)" stroke="var(--layer-coding-border)" stroke-width="1.5" />
+                <text x="38" y="46" font-size="11" font-weight="800" fill="var(--layer-coding)" font-family="var(--font-mono)">主线 A · 经典单进程 Harness（本教程 01–07 课）</text>
+
+                <g class="svg-clickable" data-inspect-id="pkg-coding-agent">
+                  <rect class="node-box" x="38" y="58" width="184" height="78" rx="9" fill="var(--bg-surface)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <text x="130" y="84" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--layer-coding)">coding-agent</text>
+                  <text x="130" y="103" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">CLI / 会话树 / 4 工具</text>
+                  <text x="130" y="120" text-anchor="middle" font-size="10" fill="var(--text-muted)">扩展 / Skills / 5 形态</text>
+                </g>
+
+                <g class="svg-clickable" data-inspect-id="pkg-agent">
+                  <rect class="node-box" x="236" y="58" width="178" height="78" rx="9" fill="var(--bg-surface)" stroke="var(--layer-agent)" stroke-width="1.8" />
+                  <text x="325" y="84" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--layer-agent)">agent (agent-core)</text>
+                  <text x="325" y="103" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">双层循环 · 双队列</text>
+                  <text x="325" y="120" text-anchor="middle" font-size="10" fill="var(--text-muted)">并发调度 · 截断熔断</text>
+                </g>
+
+                <!-- Track B: Next-Gen Durable / Multi-Process Track -->
+                <rect x="448" y="24" width="410" height="128" rx="11" fill="var(--layer-evo-soft)" stroke="var(--layer-evo-border)" stroke-width="1.5" />
+                <text x="464" y="46" font-size="11" font-weight="800" fill="var(--layer-evo)" font-family="var(--font-mono)">主线 B · 现代持久化与远端 Harness（演进线）</text>
+
+                <g class="svg-clickable" data-inspect-id="pkg-durable">
+                  <rect class="node-box" x="464" y="58" width="184" height="78" rx="9" fill="var(--bg-surface)" stroke="var(--layer-evo)" stroke-width="1.8" />
+                  <text x="556" y="84" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--layer-evo)">durable</text>
+                  <text x="556" y="103" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">先原子落盘再展示</text>
+                  <text x="556" y="120" text-anchor="middle" font-size="10" fill="var(--text-muted)">崩溃断点续跑 · 任务图</text>
+                </g>
+
+                <g class="svg-clickable" data-inspect-id="pkg-env">
+                  <rect class="node-box" x="662" y="58" width="180" height="78" rx="9" fill="var(--bg-surface)" stroke="var(--layer-evo)" stroke-width="1.8" />
+                  <text x="752" y="84" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--layer-evo)">env</text>
+                  <text x="752" y="103" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">Rust SSH 守护进程</text>
+                  <text x="752" y="120" text-anchor="middle" font-size="10" fill="var(--text-muted)">远端执行 · 密钥留本地</text>
+                </g>
+
+                <!-- Band 2: Shared Protocol & Object Runtimes (Middle) -->
+                <text x="26" y="182" font-size="11" font-weight="800" fill="var(--text-muted)" font-family="var(--font-mono)">中层共享中枢 · 模型协议 / MCP 客户端 / 跨进程对象运行时</text>
+
+                <g class="svg-clickable" data-inspect-id="pkg-ai">
+                  <rect class="node-box" x="22" y="194" width="268" height="84" rx="10" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="2" />
+                  <text x="156" y="220" text-anchor="middle" font-size="13" font-weight="800" fill="var(--layer-ai)">ai (pi-ai)</text>
+                  <text x="156" y="241" text-anchor="middle" font-size="11" fill="var(--text-primary)">统一多厂商流式协议（两线共用！）</text>
+                  <text x="156" y="260" text-anchor="middle" font-size="10.2" fill="var(--text-muted)">EventStream · 缓存保护 · 两遍清洗</text>
+                </g>
+
+                <g class="svg-clickable" data-inspect-id="pkg-mcp">
+                  <rect class="node-box" x="306" y="194" width="268" height="84" rx="10" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-width="1.8" />
+                  <text x="440" y="220" text-anchor="middle" font-size="13" font-weight="800" fill="var(--text-primary)">mcp (pi-mcp)</text>
+                  <text x="440" y="241" text-anchor="middle" font-size="11" fill="var(--text-secondary)">独立轻量 MCP 协议客户端</text>
+                  <text x="440" y="260" text-anchor="middle" font-size="10.2" fill="var(--text-muted)">不依赖官方 SDK · stdio / Streamable HTTP</text>
+                </g>
+
+                <g class="svg-clickable" data-inspect-id="pkg-chord">
+                  <rect class="node-box" x="590" y="194" width="268" height="84" rx="10" fill="var(--layer-evo-soft)" stroke="var(--layer-evo)" stroke-width="1.8" />
+                  <text x="724" y="220" text-anchor="middle" font-size="13" font-weight="800" fill="var(--layer-evo)">chord</text>
+                  <text x="724" y="241" text-anchor="middle" font-size="11" fill="var(--text-primary)">跨进程对象运行时 &amp; 插件热更新</text>
+                  <text x="724" y="260" text-anchor="middle" font-size="10.2" fill="var(--text-muted)">Contracts · Documents · Store · apps/p2 &amp; p4</text>
+                </g>
+
+                <!-- Band 3: 5 Zero-Dependency Leaf Libraries (Bottom) -->
+                <text x="26" y="308" font-size="11" font-weight="800" fill="var(--text-muted)" font-family="var(--font-mono)">底层零内部依赖叶库（5 个完全独立、可单独抽离复用的基础轮子）</text>
+
+                <g class="svg-clickable" data-inspect-id="pkg-schema">
+                  <rect class="node-box" x="22" y="320" width="156" height="90" rx="9" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-width="1.6" />
+                  <text x="100" y="346" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--text-primary)">schema</text>
+                  <text x="100" y="366" text-anchor="middle" font-size="10.3" fill="var(--text-secondary)">无 eval 闭包校验</text>
+                  <text x="100" y="384" text-anchor="middle" font-size="10" fill="var(--text-muted)">8.5KB · 零依赖</text>
+                </g>
+
+                <g class="svg-clickable" data-inspect-id="pkg-telemetry">
+                  <rect class="node-box" x="190" y="320" width="156" height="90" rx="9" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-width="1.6" />
+                  <text x="268" y="346" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--text-primary)">telemetry</text>
+                  <text x="268" y="366" text-anchor="middle" font-size="10.3" fill="var(--text-secondary)">厂商无关遥测契约</text>
+                  <text x="268" y="384" text-anchor="middle" font-size="10" fill="var(--text-muted)">Span / Metrics</text>
+                </g>
+
+                <g class="svg-clickable" data-inspect-id="pkg-tui">
+                  <rect class="node-box" x="358" y="320" width="156" height="90" rx="9" fill="var(--layer-tui-soft)" stroke="var(--layer-tui)" stroke-width="1.8" />
+                  <text x="436" y="346" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--layer-tui)">tui</text>
+                  <text x="436" y="366" text-anchor="middle" font-size="10.3" fill="var(--text-secondary)">差分终端渲染引擎</text>
+                  <text x="436" y="384" text-anchor="middle" font-size="10" fill="var(--text-muted)">零 AI 业务耦合</text>
+                </g>
+
+                <g class="svg-clickable" data-inspect-id="pkg-codemode">
+                  <rect class="node-box" x="526" y="320" width="160" height="90" rx="9" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                  <text x="606" y="346" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--layer-coding)">codemode</text>
+                  <text x="606" y="366" text-anchor="middle" font-size="10.3" fill="var(--text-secondary)">QuickJS-WASM 沙箱</text>
+                  <text x="606" y="384" text-anchor="middle" font-size="10" fill="var(--text-muted)">JS 编排嵌套工具</text>
+                </g>
+
+                <g class="svg-clickable" data-inspect-id="pkg-evals">
+                  <rect class="node-box" x="698" y="320" width="160" height="90" rx="9" fill="var(--bg-surface)" stroke="var(--border-strong)" stroke-width="1.6" />
+                  <text x="778" y="346" text-anchor="middle" font-size="12.5" font-weight="800" fill="var(--text-primary)">evals</text>
+                  <text x="778" y="366" text-anchor="middle" font-size="10.3" fill="var(--text-secondary)">行为与文档增益评测</text>
+                  <text x="778" y="384" text-anchor="middle" font-size="10" fill="var(--text-muted)">Docker 双臂对照</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="inspector-panel" data-inspector-panel></div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 3: Interactive Evolution Comparison Lab
+             ================================================================ -->
+        <section class="section" id="sec-evolution-lab">
+          <h2><span class="section-num">03</span> 经典痛点 → 现代演进：4 组前后对比</h2>
+          <p>
+            点选下面 4 个具体场景，直观感受这些新包是如何一针见血地破掉经典单进程 Harness 的瓶颈的：
+          </p>
+
+          <div class="lab-card" id="evo-lab">
+            <div class="lab-header">
+              <div class="lab-title-wrap">
+                <span class="diagram-type-pill">EVOLUTION LAB · 前后对照</span>
+                <h3 class="lab-title">实验台 1：同样的问题，经典 Harness vs 现代演进包怎么解？</h3>
+              </div>
+            </div>
+
+            <div class="lab-tabs" data-evo-tabs></div>
+
+            <div class="lab-body">
+              <p class="lab-explain" data-evo-explain></p>
+
+              <div class="lab-split">
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span>经典单进程做法（遇到天花板）</span>
+                    <span class="status-pill status-err" data-evo-old-badge>瓶颈</span>
+                  </div>
+                  <pre data-evo-old></pre>
+                </div>
+
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span>演进包解法（破壁思路）</span>
+                    <span class="status-pill status-ok" data-evo-new-badge>突破 ✓</span>
+                  </div>
+                  <pre data-evo-new></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 4: The 8-Question Agent Harness Architecture Checklist
+             ================================================================ -->
+        <section class="section" id="sec-checklist">
+          <h2><span class="section-num">04</span> 毕业礼：设计自己的 Agent Harness 必拍板的 8 个架构问题</h2>
+          <p>
+            既然代码越来越由 AI 编写，你作为架构师最值钱的能力，就是在开工前把这 <strong>8 个边界问题</strong>想清楚、写成硬规矩去约束 AI。回看前七课，Pi 对每一个问题都给出了清晰而克制的范本回答：
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>架构决策问题</th>
+                  <th>Pi 给出的经典答卷</th>
+                  <th>对应课程</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>01</strong></td>
+                  <td><strong>模型厂商和协议怎么隔离？</strong></td>
+                  <td><code>Provider × KnownApi</code> 两级解耦；流建立后<strong>绝不抛异常</strong>，断网与 Abort 统一走 <code>error</code> 事件。</td>
+                  <td><a href="02-pi-ai.html">第 02 课</a></td>
+                </tr>
+                <tr>
+                  <td><strong>02</strong></td>
+                  <td><strong>怎么保住前缀缓存（Prompt Cache）？</strong></td>
+                  <td>永远不回头修改第 0 条系统消息；工具和规则变更通过末尾增量 <code>SystemMessage</code> 追加，老厂商自动折叠兜底。</td>
+                  <td><a href="02-pi-ai.html">第 02 课</a></td>
+                </tr>
+                <tr>
+                  <td><strong>03</strong></td>
+                  <td><strong>怎么支持运行中途插话与后续排队？</strong></td>
+                  <td>用<strong>内外双循环</strong>分离 Steering（当前轮间隙立刻转向）与 Follow-up（本该收工时拉起接力），<code>stopReason="length"</code> 时熔断整批工具。</td>
+                  <td><a href="03-agent-core.html">第 03 课</a></td>
+                </tr>
+                <tr>
+                  <td><strong>04</strong></td>
+                  <td><strong>多工具并发怎么不打架、不写坏文件？</strong></td>
+                  <td>循环层顺序安检 → 并发执行 → 乱序通知 UI → 按原序写回历史；工具层用 <code>realpath</code> 分文件互斥队列（同文件排队、异文件并行）。</td>
+                  <td><a href="03-agent-core.html">03</a> / <a href="04-tools.html">04 课</a></td>
+                </tr>
+                <tr>
+                  <td><strong>05</strong></td>
+                  <td><strong>给模型多少工具、大输出怎么防爆窗？</strong></td>
+                  <td>坚持最小完备 4 原语（<code>read/bash/edit/write</code>）；<code>read</code> 保头、<code>bash</code> 保尾（2000 行 / 50KB 门槛）+ 完整输出落盘临时文件可回查。</td>
+                  <td><a href="04-tools.html">第 04 课</a></td>
+                </tr>
+                <tr>
+                  <td><strong>06</strong></td>
+                  <td><strong>长对话记忆怎么存、爆窗了怎么自愈？</strong></td>
+                  <td>追加式 JSONL 树（永不删原记录）；从后往前找不拆散 <code>toolCall/Result</code> 的安全切点压缩；失败尝试用 <code>context_edit</code> 逻辑隐藏后重试。</td>
+                  <td><a href="05-session-context.html">第 05 课</a></td>
+                </tr>
+                <tr>
+                  <td><strong>07</strong></td>
+                  <td><strong>能力怎么扩展、安全边界画在哪？</strong></td>
+                  <td>内核留干净钩子与明确的多插件组合规则；专业知识靠 Skills 目录卡渐进披露；陌生仓库靠 Project Trust 门控，真隔离靠容器/micro-VM。</td>
+                  <td><a href="06-extensions-skills.html">第 06 课</a></td>
+                </tr>
+                <tr>
+                  <td><strong>08</strong></td>
+                  <td><strong>如何兼顾终端体验、自动化集成与未来演进？</strong></td>
+                  <td>核心彻底 Headless（驱动 TUI / Print / JSON / RPC / SDK），终端靠行级 Diff + 同步帧消除闪烁；需要防崩溃或跨机再引入 <code>durable / codemode / env</code>。</td>
+                  <td><a href="07-modes-tui.html">07</a> / 08 课</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 5: Source Pointers & Closing
+             ================================================================ -->
+        <section class="section" id="sec-sources">
+          <h2><span class="section-num">05</span> 演进包源码指针与全书结语</h2>
+          <p>这 8 个演进与基础包各自都配有非常清晰的 <code>README.md</code>，想深挖某一块直接翻对应说明即可：</p>
+
+          <div class="source-list">
+            <div class="source-item">
+              <div class="source-path">packages/codemode/README.md</div>
+              <div class="source-desc">QuickJS-WASM 沙箱 API，了解如何把嵌套工具调用拦在 LLM 上下文之外。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/durable/README.md</div>
+              <div class="source-desc">“先原子提交、再展示”的持久化 Harness 概念模型、事务提交与断点续跑机制。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/env/README.md</div>
+              <div class="source-desc">极简 Rust SSH 守护进程与 <code>RemoteExecutionEnv</code> 的远端执行协议。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/chord/README.md</div>
+              <div class="source-desc">跨进程对象契约、持久化 Document、主从链接与插件零停机热重载底座。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/{mcp,schema,telemetry,evals}/README.md</div>
+              <div class="source-desc">零依赖 MCP 客户端、无 <code>eval</code> 闭包 Schema 校验、厂商无关遥测契约与双臂对照评测。</div>
+            </div>
+          </div>
+
+          <div class="callout callout-invariant">
+            <div class="callout-title">全套 8 课结语</div>
+            <p>
+              恭喜通关！你现在脑子里已经有了一幅完整、清晰、经过真实源码核对的 <strong>Agent Harness 工程蓝图</strong>——从网线里的第一片 JSON 碎片，到双循环、文件锁、树状压缩、渐进披露、差分终端，再到持久化与沙箱演进。下次无论是审查开源框架，还是让 AI 帮你从零搭一套专属 Agent Harness，你都能一眼看穿它的骨架与软肋。
+            </p>
+          </div>
+        </section>
+
+        <!-- Lesson Footer Pager -->
+        <div class="lesson-pager">
+          <a class="pager-card" href="07-modes-tui.html">
+            <span class="pager-label">← 上一课</span>
+            <span class="pager-title">第 07 课：多运行形态与 pi-tui 差分渲染</span>
+          </a>
+          <a class="pager-card pager-next" href="../index.html">
+            <span class="pager-label">全套完结 · 回到首页 →</span>
+            <span class="pager-title">00 · 课程总览与学习路线图</span>
+          </a>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script defer src="../assets/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      /* ====================================================================
+         Diagram 1: 12-Package Monorepo Panorama Inspector
+         ==================================================================== */
+      window.PiLearn.createDiagramInspector({
+        containerId: "mono-map",
+        initialId: "pkg-durable",
+        dimUnselected: false,
+        items: {
+          "pkg-coding-agent": {
+            badge: "经典主线 · Layer 3",
+            badgeClass: "badge-coding",
+            title: "@earendil-works/pi-coding-agent",
+            body: "经典单进程交互式编程 Agent CLI 与 SDK。装配了 AgentSession、JSONL 会话树、非破坏性压缩、4 核心工具、扩展/Skills、Project Trust 以及 5 种运行形态（Interactive / Print / JSON / RPC / SDK）。",
+            meta: [
+              { label: "真实内部依赖", value: "pi-agent-core · pi-ai · pi-tui · pi-codemode · pi-mcp · pi-schema" },
+              { label: "对应课程", value: "第 01、04、05、06、07 课" }
+            ]
+          },
+          "pkg-agent": {
+            badge: "经典主线 · Layer 2",
+            badgeClass: "badge-agent",
+            title: "@earendil-works/pi-agent-core",
+            body: "纯粹、环境无关的双层循环引擎（runLoop），负责工具并发编排、Steering / Follow-up 双队列、两段消息管道与 length 截断熔断。",
+            meta: [
+              { label: "真实内部依赖", value: "pi-ai · pi-schema" },
+              { label: "对应课程", value: "第 01、03 课" }
+            ]
+          },
+          "pkg-durable": {
+            badge: "现代演进线 · 持久化 Harness",
+            badgeClass: "badge-evo",
+            title: "@earendil-works/pi-durable",
+            body: "新一代崩溃安全（Crash-Safe）Agent Harness！所有对话、模型轮次、工具调用与自定义状态都先通过原子事务提交到存储（SQLite / JSONL）再展示。进程中途死了重启能自动从检查点续跑，并统计崩溃尝试次数防无限重崩。",
+            meta: [
+              { label: "真实内部依赖（不依赖 agent-core！）", value: "chord · pi-ai · pi-codemode · pi-schema · pi-telemetry" },
+              { label: "源码入口", value: "packages/durable/README.md" }
+            ]
+          },
+          "pkg-env": {
+            badge: "现代演进线 · 远端执行",
+            badgeClass: "badge-evo",
+            title: "@earendil-works/pi-env",
+            body: "专为 pi-durable 打造的远程执行环境：包含一个极小的 Rust 守护进程（按 SHA-256 校验自动通过 SSH 部署到远端机器），让文件读写与命令在远端运行，而持久化存储与 API 密钥稳稳留在本地。",
+            meta: [
+              { label: "真实内部依赖", value: "chord · pi-durable" },
+              { label: "源码入口", value: "packages/env/README.md" }
+            ]
+          },
+          "pkg-ai": {
+            badge: "共享协议中枢 · Layer 1",
+            badgeClass: "badge-ai",
+            title: "@earendil-works/pi-ai",
+            body: "经典线与现代持久化线共同依赖的基石！统一 40+ 厂商与 ~10 种有线协议，提供 Never-Throw EventStream、缓存友好增量 SystemMessage、线性流式 JSON 预览与两遍跨模型消息清洗。",
+            meta: [
+              { label: "真实内部依赖", value: "pi-schema · pi-telemetry" },
+              { label: "对应课程", value: "第 02 课" }
+            ]
+          },
+          "pkg-mcp": {
+            badge: "共享协议中枢 · MCP",
+            badgeClass: "badge-neutral",
+            title: "@earendil-works/pi-mcp",
+            body: "极其轻量的独立 Model Context Protocol 客户端，不依赖官方 MCP SDK 也不依赖其他 Pi 业务包；提供 stdio、Streamable HTTP 与内存测试传输层。",
+            meta: [
+              { label: "真实内部依赖", value: "仅 pi-schema" },
+              { label: "源码入口", value: "packages/mcp/README.md" }
+            ]
+          },
+          "pkg-chord": {
+            badge: "现代平台底座 · 跨进程运行时",
+            badgeClass: "badge-evo",
+            title: "@earendil-works/chord",
+            body: "跨进程（Server / Worker / 浏览器标签页）的对象运行时：用 JSON Schema 定义契约，支持持久化事务文档（Documents）、权限主体隔离（Principal）以及运行中零停机热更新插件，是 pi-durable 和 apps/p2、p4 的核心底座。",
+            meta: [
+              { label: "真实内部依赖", value: "pi-schema · pi-telemetry" },
+              { label: "源码入口", value: "packages/chord/README.md" }
+            ]
+          },
+          "pkg-schema": {
+            badge: "零依赖叶库",
+            badgeClass: "badge-neutral",
+            title: "@earendil-works/pi-schema",
+            body: "不依赖 eval / new Function 的 JSON Schema 校验与构造库（编译为纯闭包，在严格 CSP 沙箱和 Cloudflare Workers 里也能飞快跑），压缩后仅 8.5KB，通过官方测试集 2,222 / 2,223 项。",
+            meta: [
+              { label: "真实内部依赖", value: "无（0 依赖）" },
+              { label: "源码入口", value: "packages/schema/README.md" }
+            ]
+          },
+          "pkg-telemetry": {
+            badge: "零依赖叶库",
+            badgeClass: "badge-neutral",
+            title: "@earendil-works/pi-telemetry",
+            body: "厂商无关的遥测契约库（显式传递 TelemetryContext / Span / Metrics，内置 NOOP 与内存参考实现），让业务包不绑死 OpenTelemetry 或 Sentry，由宿主按需接入。",
+            meta: [
+              { label: "真实内部依赖", value: "无（0 依赖）" },
+              { label: "源码入口", value: "packages/telemetry/README.md" }
+            ]
+          },
+          "pkg-tui": {
+            badge: "零依赖叶库 · Layer 4",
+            badgeClass: "badge-tui",
+            title: "@earendil-works/pi-tui",
+            body: "零内部依赖的终端组件与行级差分渲染引擎，支持同步输出帧、宽字符列宽计算、中文 IME 硬件光标定位与备屏鼠标路由。",
+            meta: [
+              { label: "真实内部依赖", value: "无（0 依赖）" },
+              { label: "对应课程", value: "第 07 课" }
+            ]
+          },
+          "pkg-codemode": {
+            badge: "零依赖叶库 · JS 沙箱编排",
+            badgeClass: "badge-coding",
+            title: "@earendil-works/pi-codemode",
+            body: "把模型写的 JavaScript 放进 QuickJS-WASM 沙箱里跑（Node/Bun 走 Worker 线程，Cloudflare 走 Durable Object），唯一能力是调用注入的工具——所有中间嵌套工具调用结果都不进 LLM 上下文，只把脚本最终输出交回模型！",
+            meta: [
+              { label: "真实内部依赖", value: "无（0 依赖，可独立用于任意项目）" },
+              { label: "源码入口", value: "packages/codemode/README.md" }
+            ]
+          },
+          "pkg-evals": {
+            badge: "零依赖叶库 · 评测框架",
+            badgeClass: "badge-neutral",
+            title: "@earendil-works/pi-evals",
+            body: "基于 vitest-evals 与 Docker 隔离容器的行为评测框架，最特色的是文档增益评测（*.docs.eval.ts）：对比 without_docs 与 with_docs 双臂实验，量化验证文档或提示词改动到底有没有真提升效果。",
+            meta: [
+              { label: "真实内部依赖", value: "无（0 依赖）" },
+              { label: "源码入口", value: "packages/evals/README.md" }
+            ]
+          }
+        }
+      });
+
+      /* ====================================================================
+         LAB 1: Classic Bottleneck -> Modern Evolution Comparisons
+         ==================================================================== */
+      var evoCases = [
+        {
+          label: "① 批处理查 15 个文件 → pi-codemode",
+          explain: "任务：“扫描 15 个配置文件，统计哪些打开了 debug 开关”。传统循环要把 15 份完整文件全都塞进大模型上下文再汇总；而 <code>pi-codemode</code> 让模型写一段 8 行 JS 在 QuickJS-WASM 沙箱里自己循环调 <code>tools.read()</code> 并筛选，<strong>40KB 中间数据永远不进上下文</strong>！",
+          oldBadge: "15 轮调用 · 上下文灌爆",
+          oldText:
+            "Turn 1: read(a.json) → 返回 3KB 进上下文\n" +
+            "Turn 2: read(b.json) → 返回 3KB 进上下文\n" +
+            "...\n" +
+            "Turn 15: read(o.json) → 返回 3KB 进上下文\n" +
+            "Turn 16: 模型通读 45KB 后回答\n\n" +
+            "✗ 耗时 16 次网络往返，45KB 垃圾永久留在对话历史",
+          newBadge: "1 轮搞定 · 省 98% Token ✓",
+          newText:
+            "Turn 1: 模型调用 codemode 工具，传入一小段沙箱 JS：\n" +
+            "  const hit = [];\n" +
+            "  for (const f of files) {\n" +
+            "    const cfg = JSON.parse(await tools.read({ path: f }));\n" +
+            "    if (cfg.debug) hit.push(f);\n" +
+            "  }\n" +
+            "  return text(hit.join(', '));\n\n" +
+            "✓ 沙箱内跑完 15 次读取，只把 \"a.json, k.json\" 交回上下文！"
+        },
+        {
+          label: "② 跑一半进程崩了 → pi-durable",
+          explain: "假如一个耗时 5 分钟的复杂任务跑在第 4 轮工具时进程意外退出（电脑重启 / 容器被驱逐）。单进程内存状态瞬间清零；而 <code>pi-durable</code> 把每一步提交成带检查点的持久化任务（<code>pi.generation</code> / <code>pi.tool</code>），重启打开同一份 SQLite 立刻自动接力！",
+          oldBadge: "状态在内存 · 崩了就断",
+          oldText:
+            "[内存] Agent.activeRun 正在等 Turn 4 工具结果...\n" +
+            "💥 进程 OOM / 断电重启！\n\n" +
+            "重启后：\n" +
+            "✗ 刚才那次在途生成和未写完的子任务丢失\n" +
+            "✗ 需要人工重新发指令接续",
+          newBadge: "先提交再展示 · 断点续跑 ✓",
+          newText:
+            "[SQLite 事务] commit(submit) → 创建持久化 pi.generation 任务\n" +
+            "  └─ 创建子任务 pi.tool × 2（每步落检查点）\n" +
+            "💥 进程崩溃重启！\n\n" +
+            "重新 Harness.open(sqlite) 后：\n" +
+            "✓ 自动恢复未完成任务继续执行\n" +
+            "✓ 若同一请求反复导致崩溃，计次上限后自动判败，绝不死循环"
+        },
+        {
+          label: "③ 操作远端 GPU 机器 → pi-env",
+          explain: "传统想让 Agent 帮你在远端云服务器调代码，往往要把整个 Pi 连同你的 API Key 一起装到远端机器上。<code>pi-env</code> 拆开了“大脑”和“手脚”：持久化大脑和密钥留在本地，只通过 SSH 在远端拉起一个带 SHA-256 校验的小型 Rust 守护进程。",
+          oldBadge: "密钥暴露在远端服务器",
+          oldText:
+            "[远端 GPU 机器]\n" +
+            "  ✗ 需要配置 Node 环境 + 安装完整 Pi\n" +
+            "  ✗ 需要把 OPENAI/ANTHROPIC API Key 放进远端环境变量\n" +
+            "  ✗ 对话记录散落在远端硬盘",
+          newBadge: "大脑留本地 · 手脚在远端 ✓",
+          newText:
+            "[你的本地机器] pi-durable + SQLite + API 密钥（不出本机！）\n" +
+            "       │\n" +
+            "       └── SSH 加密隧道（首次核对主机指纹）──▶ [远端机器]\n" +
+            "                                             └─ 极小 Rust 守护进程\n" +
+            "                                                (每次启动前校验 SHA-256)\n" +
+            "                                                仅执行读写与命令 ✓"
+        },
+        {
+          label: "④ 零依赖基础轮子 → schema / mcp / evals",
+          explain: "很多 Agent 项目装完一拉就是几百 MB 传递依赖，还经常在受限沙箱（禁用 <code>eval</code>）或供应链升级里踩雷。Pi 把最核心的校验、MCP 通信、遥测与评测都做成了极简、零外部包袱的独立轮子。",
+          oldBadge: "重依赖 · 难审计 · 靠感觉改提示词",
+          oldText:
+            "✗ Ajv 默认用 new Function() 编译，在严格 CSP / Workers 报错\n" +
+            "✗ 绑死重型官方 MCP SDK 与特定遥测后台\n" +
+            "✗ 改完 System Prompt 或文档后全凭肉眼感觉“好像变聪明了”",
+          newBadge: "轻量自包含 · 数据说话 ✓",
+          newText:
+            "✓ pi-schema：8.5KB 无 eval 纯闭包，过 2222/2223 标准测试\n" +
+            "✓ pi-mcp：零依赖独立 MCP 客户端（stdio + Streamable HTTP）\n" +
+            "✓ pi-telemetry：显式传 Span，默认零开销 NOOP，不绑后端\n" +
+            "✓ pi-evals：Docker 双臂对照实验，量化测出文档/提示词真实增益"
+        }
+      ];
+
+      (function initEvoLab() {
+        var root = document.getElementById("evo-lab");
+        if (!root) return;
+        var tabsEl = root.querySelector("[data-evo-tabs]");
+        var explainEl = root.querySelector("[data-evo-explain]");
+        var oldBadge = root.querySelector("[data-evo-old-badge]");
+        var oldEl = root.querySelector("[data-evo-old]");
+        var newBadge = root.querySelector("[data-evo-new-badge]");
+        var newEl = root.querySelector("[data-evo-new]");
+
+        evoCases.forEach(function (c, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = c.label;
+          b.addEventListener("click", function () { render(i); });
+          tabsEl.appendChild(b);
+        });
+
+        function render(idx) {
+          var c = evoCases[idx];
+          tabsEl.querySelectorAll(".lab-tab").forEach(function (b, i) {
+            b.classList.toggle("is-active", i === idx);
+          });
+          explainEl.innerHTML = c.explain;
+          oldBadge.textContent = c.oldBadge;
+          oldEl.textContent = c.oldText;
+          newBadge.textContent = c.newBadge;
+          newEl.textContent = c.newText;
+        }
+        render(0);
+      })();
+    });
+  </script>
+</body>
+</html>

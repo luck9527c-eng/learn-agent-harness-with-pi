@@ -31,8 +31,8 @@ git clone https://github.com/luck9527c-eng/learn-agent-harness-with-pi.git
 | **04** | `pi-coding-agent` | [极简四工具原语与工程防线](lessons/04-tools.html) | 保头 vs 保尾截断对比 · realpath 文件互斥锁 · Operations 后端切换 | ✅ 已上线 |
 | **05** | `pi-coding-agent` | [树状 JSONL 会话、非破坏性压缩与自愈恢复](lessons/05-session-context.html) | 可点击 JSONL 会话树 · Compaction 切点演练 · LCA 分支摘要 · 自愈 5 步流 | ✅ 已上线 |
 | **06** | `pi-coding-agent` | [扩展钩子、Skills 渐进披露与诚实安全边界](lessons/06-extensions-skills.html) | 生命周期瀑布检视 · 多扩展组合实验 · Skills 披露推演 · Project Trust 决策树 | ✅ 已上线 |
-| **07** | `pi-tui` & Modes | Headless Session、RPC 协议与差分终端渲染 | 多运行形态架构图 · RPC 双向时序 · 行级 Diff 流程 | 🚧 更新中 |
-| **08** | 演进地图 | 从经典单进程 Harness 到现代 Pi 12 包全景 | 12 包交互全景图 · 架构决策清单 | 🚧 更新中 |
+| **07** | `pi-tui` & Modes | [Headless Session、RPC 协议与差分终端渲染](lessons/07-modes-tui.html) | 5 形态适配图 · RPC 双向弹窗推演 · 行级 Diff 模拟 | ✅ 已上线 |
+| **08** | 演进地图 | [从经典单进程 Harness 到现代 Pi 12 包全景](lessons/08-evolution-map.html) | 12 包交互全景图 · 演进对照实验 · 8 项架构决策清单 | ✅ 已上线 |
 
 ## 目录结构
 
@@ -49,7 +49,9 @@ git clone https://github.com/luck9527c-eng/learn-agent-harness-with-pi.git
     ├── 03-agent-core.html            # 第 03 课：agent-core 双层循环
     ├── 04-tools.html                 # 第 04 课：极简工具集与工程防线
     ├── 05-session-context.html       # 第 05 课：树状会话与上下文工程
-    └── 06-extensions-skills.html     # 第 06 课：扩展、Skills 与信任边界
+    ├── 06-extensions-skills.html     # 第 06 课：扩展、Skills 与信任边界
+    ├── 07-modes-tui.html             # 第 07 课：多运行形态与 pi-tui 差分渲染
+    └── 08-evolution-map.html         # 第 08 课：仓库演进地图与 12 包全景
 ```
 
 ## 参考项目
