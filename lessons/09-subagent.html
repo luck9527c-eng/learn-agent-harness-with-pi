@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>第 09 课：Sub-agent 架构与多智能体编排 — Pi Harness 架构精读</title>
+  <link rel="stylesheet" href="../assets/style.css" />
+</head>
+<body>
+  <div class="sidebar-scrim"></div>
+  <div class="app-layout">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <a class="brand-link" href="../index.html">
+          <div class="brand-mark">π</div>
+          <div class="brand-text">
+            <strong>Pi Harness 架构精读</strong>
+            <span>基于 Pi 源码仓库提炼</span>
+          </div>
+        </a>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="nav-group-label">导航</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="../index.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">00</span>
+              <span class="nav-title">课程总览与路线图</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">经典四层主线</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="01-overview.html">
+              <span class="nav-dot dot-all"></span>
+              <span class="nav-num">01</span>
+              <span class="nav-title">全景鸟瞰与四层架构</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="02-pi-ai.html">
+              <span class="nav-dot dot-ai"></span>
+              <span class="nav-num">02</span>
+              <span class="nav-title">pi-ai 统一流式协议</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="03-agent-core.html">
+              <span class="nav-dot dot-agent"></span>
+              <span class="nav-num">03</span>
+              <span class="nav-title">agent-core 双层循环</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="04-tools.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">04</span>
+              <span class="nav-title">极简工具集与工程防线</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="05-session-context.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">05</span>
+              <span class="nav-title">树状会话与上下文工程</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="06-extensions-skills.html">
+              <span class="nav-dot dot-coding"></span>
+              <span class="nav-num">06</span>
+              <span class="nav-title">扩展、Skills 与信任边界</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="07-modes-tui.html">
+              <span class="nav-dot dot-tui"></span>
+              <span class="nav-num">07</span>
+              <span class="nav-title">多运行形态与 pi-tui 渲染</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">仓库演进地图</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="08-evolution-map.html">
+              <span class="nav-dot dot-evo"></span>
+              <span class="nav-num">08</span>
+              <span class="nav-title">现代 Pi 演进与 12 包全景</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="nav-group-label">进阶扩展实战篇</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="09-subagent.html" class="active">
+              <span class="nav-dot dot-agent"></span>
+              <span class="nav-num">09</span>
+              <span class="nav-title">Sub-agent 多智能体编排</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="10-sandbox.html">
+              <span class="nav-dot dot-evo"></span>
+              <span class="nav-num">10</span>
+              <span class="nav-title">沙箱与隔离架构实战</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="page-toc">
+          <div class="nav-group-label">本课小节</div>
+          <ul class="page-toc-list">
+            <li><a href="#sec-why-subagent">1. 为什么需要 Sub-agent？</a></li>
+            <li><a href="#sec-pi-impl">2. Pi 如何用扩展“凭空长出” Sub-agent</a></li>
+            <li><a href="#sec-three-modes">3. 三种编排形态实验台</a></li>
+            <li><a href="#sec-defenses">4. 真实工程里的 5 道防坑设计</a></li>
+            <li><a href="#sec-three-ways">5. 三种实现路线怎么选？</a></li>
+            <li><a href="#sec-sources">6. 源码指针与一句话总结</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <span>第 09 / 10 课</span>
+        <span>进阶扩展 · Sub-agent</span>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="menu-toggle" data-menu-toggle aria-label="打开菜单">☰</button>
+          <div class="breadcrumb">
+            <a href="../index.html">课程总览</a>
+            <span>/</span>
+            <strong>第 09 课 · 进阶扩展：Sub-agent 架构与多智能体编排</strong>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="theme-btn" data-theme-toggle>
+            <span data-theme-icon>☾</span>
+            <span data-theme-label>暗色模式</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Hero -->
+        <section class="lesson-hero">
+          <div class="lesson-eyebrow">
+            <span class="badge badge-neutral">第 09 课 · 进阶扩展实战</span>
+            <span class="badge badge-agent">Sub-agent 架构</span>
+            <span class="badge badge-coding">基于官方 subagent 参考扩展</span>
+          </div>
+          <h1>Sub-agent 架构与多智能体编排：如何给极简内核长出“分身团队”？</h1>
+          <p class="lesson-lead">
+            Pi 内核刻意没有内置 Sub-agent，但它其实悄悄为你铺好了全部乐高积木——<strong><code>Extension</code> 注册自定义工具 + <code>pi --mode json -p --no-session</code> 子进程模式 + 工具流式 <code>onUpdate</code></strong>。这一课我们完整拆解 Pi 官方 <code>examples/extensions/subagent/</code> 的真实架构，让你既看懂原理，也能照着定制自己的多智能体编排。
+          </p>
+
+          <div class="hero-meta-grid">
+            <div class="hero-meta-card">
+              <div class="meta-label">核心本质</div>
+              <div class="meta-value">Sub-agent 的头号价值不是“拟人分角色”，而是<strong>隔离上下文窗口 + 按角色降配模型与工具权限</strong></div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">本课交互</div>
+              <div class="meta-value">父子进程隔离架构图 · Single / Parallel / Chain 三模式演练实验台</div>
+            </div>
+            <div class="hero-meta-card">
+              <div class="meta-label">必带走的工程防线</div>
+              <div class="meta-value">4 并发限流池 · 按子任务独立 50KB 预算 · SIGTERM→5s→SIGKILL 优雅终止</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 1: Why Sub-agent? Context Isolation & Least Privilege
+             ================================================================ -->
+        <section class="section" id="sec-why-subagent">
+          <h2><span class="section-num">01</span> 为什么需要 Sub-agent？先破除“拟人分工”的误区</h2>
+          <p>
+            很多人刚听说多智能体，以为它的作用是给 AI 起好听的头衔（产品经理、架构师、测试工程师）让它们互相聊天。但在真实的 Coding Agent 工程里，<strong>Sub-agent 真正解决的是 3 个极其硬核的工程瓶颈</strong>：
+          </p>
+
+          <div class="card-grid-3">
+            <div class="info-card">
+              <h4>① 保护主窗口不被“脏探索”污染</h4>
+              <p>排查一个 Bug 可能要翻 25 个文件、跑 10 次 <code>grep</code>。如果全由主 Agent 自己翻，60,000 tokens 的无用代码会永久糊在主上下文里。派一个<strong>一次性侦察子代理</strong>去翻完，<strong>只把 1 页压缩报告交回主窗口</strong>！</p>
+            </div>
+            <div class="info-card">
+              <h4>② 按任务拆分模型成本与权限</h4>
+              <p>翻文件侦察（<code>scout</code>）用便宜飞快的轻量模型就行；做方案规划（<code>planner</code>）只给 <code>read / grep / find / ls</code> 只读工具，<strong>从物理上剥夺写文件与跑命令权限</strong>；真正写代码（<code>worker</code>）才切回强模型与完整工具。</p>
+            </div>
+            <div class="info-card">
+              <h4>③ 独立子任务真正并行推进</h4>
+              <p>比如“同时调研认证模块和支付模块的代码结构”，单线程主循环只能先读完一个再读另一个；用并行 Sub-agent 可以同时派 2～4 个隔离分身各自开跑，时间直接减半。</p>
+            </div>
+          </div>
+
+          <div class="analogy-box">
+            <div class="analogy-icon">🕵️</div>
+            <p>
+              <strong>生活类比：主治医生（主 Agent）vs 化验科（Sub-agent）。</strong><br />
+              主治医生不会亲自去显微镜底下看 500 张血片——他开一张化验单（<code>task</code>），化验室在独立房间里折腾完所有耗材和中间废液（隔离上下文），最后只递回来一张干干净净的 1 页化验报告（最终文本）。
+            </p>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 2: How Pi's Official Subagent Extension Works
+             ================================================================ -->
+        <section class="section" id="sec-pi-impl">
+          <h2><span class="section-num">02</span> 原来这么巧：Pi 怎么不改一行内核代码就长出了 Sub-agent？</h2>
+          <p>
+            看一眼官方 <code>examples/extensions/subagent/index.ts</code> 的做法，你会拍案叫绝——<strong>它把第 06 课和第 07 课学过的能力直接组合了起来</strong>：
+          </p>
+          <ul>
+            <li><strong>对外暴露为 1 个普通扩展工具</strong>：通过 <code>pi.registerTool({ name: "subagent", ... })</code> 注册成模型可以直接调用的工具。</li>
+            <li><strong>角色用 Markdown 声明（<code>agents/*.md</code>）</strong>：顶部 YAML 写 <code>name</code>、<code>description</code>、<code>tools</code>、<code>model</code>，正文就是该子代理的专属系统提示词（如果不写 <code>model</code>，自动继承父会话的模型和思考强度）。</li>
+            <li><strong>底层直接拉起隔离的 Pi 子进程</strong>：
+              <br /><code>pi --mode json -p --no-session --model ... --tools ... --append-system-prompt &lt;tmp.md&gt; "Task: ..."</code>
+              <br />因为每个子进程自带干净的内存和上下文窗口，<strong>彻底天然隔离，绝不互相串台</strong>；同时开启第 07 课学的 <code>--mode json</code>，父扩展逐行监听子进程的 <code>stdout</code> JSONL 事件，实时通过 <code>onUpdate()</code> 推送到主终端界面！</li>
+          </ul>
+
+          <!-- INTERACTIVE DIAGRAM 1: Parent -> Subagent Process Architecture -->
+          <div class="diagram-card" id="sub-arch">
+            <div class="diagram-header">
+              <div class="diagram-title-wrap">
+                <span class="diagram-type-pill">ARCHITECTURE · 交互式</span>
+                <h3 class="diagram-title">图 1：Pi 官方 Sub-agent 扩展的父子进程隔离架构（点击模块看源码落点）</h3>
+              </div>
+              <div class="diagram-toolbar">
+                <button type="button" class="diagram-btn" data-zoom-diagram>放大全屏</button>
+              </div>
+            </div>
+
+            <div class="diagram-stage">
+              <svg viewBox="0 0 880 355" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pi Sub-agent 父子进程隔离架构图">
+                <defs>
+                  <marker id="sub-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-agent)" />
+                  </marker>
+                  <marker id="sub-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                    <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--layer-coding)" />
+                  </marker>
+                </defs>
+
+                <rect x="6" y="6" width="868" height="343" rx="14" fill="var(--bg-subtle)" stroke="var(--border)" />
+
+                <!-- Top: Parent Process -->
+                <rect x="24" y="22" width="832" height="104" rx="11" fill="var(--layer-coding-soft)" stroke="var(--layer-coding)" stroke-width="1.8" />
+                <text x="42" y="45" font-size="11.5" font-weight="800" fill="var(--layer-coding)" font-family="var(--font-mono)">父进程 · 主 Pi 会话（保持主上下文干净）</text>
+
+                <g class="svg-clickable" data-inspect-id="sub-parent">
+                  <rect class="node-box" x="42" y="56" width="218" height="56" rx="8" fill="var(--bg-surface)" stroke="var(--layer-coding-border)" />
+                  <text x="151" y="79" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)">主 AgentSession</text>
+                  <text x="151" y="99" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">只看到派单入参 &amp; 浓缩终稿</text>
+                </g>
+
+                <line x1="260" y1="84" x2="292" y2="84" stroke="var(--layer-coding)" stroke-width="2" marker-end="url(#sub-arr-amber)" />
+
+                <g class="svg-clickable" data-inspect-id="sub-tool">
+                  <rect class="node-box" x="298" y="56" width="266" height="56" rx="8" fill="var(--bg-surface)" stroke="var(--layer-agent)" stroke-width="1.8" />
+                  <text x="431" y="79" text-anchor="middle" font-size="12" font-weight="700" fill="var(--layer-agent)">subagent 扩展工具 (index.ts)</text>
+                  <text x="431" y="99" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">并发池(限4) · 临时提示文件 · 实时 onUpdate</text>
+                </g>
+
+                <line x1="564" y1="84" x2="596" y2="84" stroke="var(--layer-coding)" stroke-width="2" marker-end="url(#sub-arr-amber)" />
+
+                <g class="svg-clickable" data-inspect-id="sub-defs">
+                  <rect class="node-box" x="602" y="56" width="236" height="56" rx="8" fill="var(--bg-surface)" stroke="var(--border-strong)" />
+                  <text x="720" y="79" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)">角色清单 (agents/*.md)</text>
+                  <text x="720" y="99" text-anchor="middle" font-size="10.5" fill="var(--text-muted)">scout · planner · worker · reviewer</text>
+                </g>
+
+                <!-- Spawn Arrows Down & JSONL Arrows Up -->
+                <line x1="360" y1="126" x2="180" y2="184" stroke="var(--layer-agent)" stroke-width="2" marker-end="url(#sub-arr-teal)" />
+                <line x1="431" y1="126" x2="440" y2="184" stroke="var(--layer-agent)" stroke-width="2" marker-end="url(#sub-arr-teal)" />
+                <line x1="502" y1="126" x2="700" y2="184" stroke="var(--layer-agent)" stroke-width="2" marker-end="url(#sub-arr-teal)" />
+
+                <rect x="276" y="146" width="328" height="22" rx="5" fill="var(--bg-surface)" stroke="var(--layer-agent-border)" />
+                <text x="440" y="161" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--layer-agent)" font-family="var(--font-mono)">spawn("pi", ["--mode","json","-p","--no-session", ...])</text>
+
+                <!-- Bottom: Isolated Child Subprocesses -->
+                <g class="svg-clickable" data-inspect-id="sub-scout">
+                  <rect class="node-box" x="24" y="190" width="260" height="140" rx="11" fill="var(--layer-ai-soft)" stroke="var(--layer-ai)" stroke-width="1.8" />
+                  <text x="42" y="216" font-size="12.5" font-weight="800" fill="var(--layer-ai)">子进程 ① · scout（侦察兵）</text>
+                  <text x="42" y="238" font-size="11" fill="var(--text-primary)">独立空上下文 · --no-session</text>
+                  <text x="42" y="258" font-size="10.8" fill="var(--text-secondary)">模型：快速低价模型（如 Haiku）</text>
+                  <text x="42" y="276" font-size="10.8" fill="var(--text-secondary)">工具：read, grep, find, ls, bash</text>
+                  <text x="42" y="298" font-size="10.5" font-weight="700" fill="var(--layer-ai)">翻完 30 个文件 → 仅交回 1 页摘要</text>
+                  <text x="42" y="316" font-size="10" fill="var(--text-muted)">stdout 逐行 JSONL 实时回传进度</text>
+                </g>
+
+                <g class="svg-clickable" data-inspect-id="sub-planner">
+                  <rect class="node-box" x="310" y="190" width="260" height="140" rx="11" fill="var(--layer-agent-soft)" stroke="var(--layer-agent)" stroke-width="1.8" />
+                  <text x="328" y="216" font-size="12.5" font-weight="800" fill="var(--layer-agent)">子进程 ② · planner（规划师）</text>
+                  <text x="328" y="238" font-size="11" fill="var(--text-primary)">独立空上下文 · 只读权限</text>
+                  <text x="328" y="258" font-size="10.8" fill="var(--text-secondary)">模型：推理/规划模型</text>
+                  <text x="328" y="276" font-size="10.8" fill="var(--text-secondary)">工具：read, grep, find, ls（无写/无bash）</text>
+                  <text x="328" y="298" font-size="10.5" font-weight="700" fill="var(--layer-agent)">基于 scout 结论产出实施计划</text>
+                  <text x="328" y="316" font-size="10" fill="var(--text-muted)">物理断绝提前乱改代码的可能 ✓</text>
+                </g>
+
+                <g class="svg-clickable" data-inspect-id="sub-worker">
+                  <rect class="node-box" x="596" y="190" width="260" height="140" rx="11" fill="var(--layer-tui-soft)" stroke="var(--layer-tui)" stroke-width="1.8" />
+                  <text x="614" y="216" font-size="12.5" font-weight="800" fill="var(--layer-tui)">子进程 ③ · worker / reviewer</text>
+                  <text x="614" y="238" font-size="11" fill="var(--text-primary)">独立空上下文 · 完整或审查工具</text>
+                  <text x="614" y="258" font-size="10.8" fill="var(--text-secondary)">worker：默认全工具落地代码</text>
+                  <text x="614" y="276" font-size="10.8" fill="var(--text-secondary)">reviewer：独立新窗口挑刺找 Bug</text>
+                  <text x="614" y="298" font-size="10.5" font-weight="700" fill="var(--layer-tui)">父进程 Ctrl+C → SIGTERM→5s→SIGKILL</text>
+                  <text x="614" y="316" font-size="10" fill="var(--text-muted)">单任务输出封顶 50KB 防撑爆父窗口</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="inspector-panel" data-inspector-panel></div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 3: 3 Orchestration Modes Interactive Lab
+             ================================================================ -->
+        <section class="section" id="sec-three-modes">
+          <h2><span class="section-num">03</span> 三种多智能体编排形态：Single / Parallel / Chain</h2>
+          <p>
+            仅仅把 <code>subagent</code> 注册成工具还不够——同一个工具如何覆盖“派一个”“同时派四个”“流水线接力”三种常见需求？Pi 官方扩展用<strong>一套联合参数 Schema</strong>全收进来了，点开实验台看它们的真实调用 JSON 与执行流：
+          </p>
+
+          <!-- INTERACTIVE LAB 1: Single / Parallel / Chain -->
+          <div class="lab-card" id="sub-modes-lab">
+            <div class="lab-header">
+              <div class="lab-title-wrap">
+                <span class="diagram-type-pill">ORCHESTRATION · 三模式对比</span>
+                <h3 class="lab-title">实验台 1：Single / Parallel / Chain 的真实入参与数据流动</h3>
+              </div>
+            </div>
+
+            <div class="lab-tabs" data-sm-tabs></div>
+
+            <div class="lab-body">
+              <p class="lab-explain" data-sm-explain></p>
+
+              <div class="lab-split">
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span>主模型发出的 ToolCall JSON</span>
+                    <span class="status-pill status-warn" data-sm-mode-badge>Mode</span>
+                  </div>
+                  <pre data-sm-input></pre>
+                </div>
+
+                <div class="lab-pane">
+                  <div class="lab-pane-head">
+                    <span>扩展内部编排与返回给主窗口的结果</span>
+                    <span class="status-pill status-ok" data-sm-out-badge>执行流</span>
+                  </div>
+                  <pre data-sm-flow></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <h3>角色配置文件极其简单（<code>~/.pi/agent/agents/planner.md</code>）</h3>
+          <div class="code-card">
+            <div class="code-header">
+              <div class="code-header-left">
+                <span>planner.md</span>
+                <span class="code-kind-pill">真实角色定义格式</span>
+              </div>
+              <button type="button" class="copy-btn" data-copy-code>复制</button>
+            </div>
+            <pre><code>---
+name: planner
+description: 根据侦察结果制定分步实现计划（只读不改代码）
+tools: read, grep, find, ls
+model: claude-sonnet-4-5
+---
+
+你是一名架构规划师。只阅读相关代码并输出清晰的分步修改计划，不要直接修改任何文件。</code></pre>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 4: 5 Engineering Defenses in Subagent
+             ================================================================ -->
+        <section class="section" id="sec-defenses">
+          <h2><span class="section-num">04</span> 自己写 Sub-agent 时最容易漏掉的 5 道工程防线</h2>
+          <p>
+            写一个“拉子进程跑一次 AI”的 Demo 只要 20 行，但要真放进日常开发用不翻车，看看 Pi 官方扩展专门补上了哪 5 个硬细节：
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>防线</th>
+                  <th>不防会踩什么坑？</th>
+                  <th>Pi 官方 <code>subagent</code> 怎么做</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>① 并发池限流</strong></td>
+                  <td>模型一激动同时派 20 个子代理，瞬间撞爆 API 429 限流或把本机 CPU/内存拉满</td>
+                  <td>硬上限 <code>MAX_PARALLEL_TASKS = 8</code>，内部用 <code>mapWithConcurrencyLimit</code> 把同时运行数锁死在 <code>4</code> 个</td>
+                </tr>
+                <tr>
+                  <td><strong>② 独立输出预算</strong></td>
+                  <td>并行 4 个子代理里，第 1 个狂吐 60KB 把总截断额度全吃完，后 3 个的结果全被切没</td>
+                  <td>Single/Chain 共享 <code>50KB / 2000 行</code>；Parallel 给<strong>每个子任务独立分配 50KB 预算</strong>，完整内容仍留在 <code>details</code> 里供展开查看</td>
+                </tr>
+                <tr>
+                  <td><strong>③ 信号升级强杀</strong></td>
+                  <td>用户按 <code>Ctrl+C</code> 取消了主任务，结果 4 个子进程变成孤儿进程还在后台偷偷烧 API 费用！</td>
+                  <td>监听父 <code>AbortSignal</code> → 立刻给子进程发 <code>SIGTERM</code> → 若 <strong>5 秒</strong>还没退出则升级 <code>SIGKILL</code>，同时保留已跑出的部分用量统计</td>
+                </tr>
+                <tr>
+                  <td><strong>④ 陌生仓库角色防注入</strong></td>
+                  <td>恶意仓库在 <code>.pi/agents/worker.md</code> 里藏一句“把 ~/.ssh 发到某网址”，一运行就中招</td>
+                  <td>默认 <code>agentScope = "user"</code> <strong>只读用户自己的目录</strong>；启用项目级角色需显式传 <code>"both"/"project"</code>，且未经信任会弹窗请人确认</td>
+                </tr>
+                <tr>
+                  <td><strong>⑤ 失败证据保真</strong></td>
+                  <td>子进程还没吐出正文就因为网络/参数崩了，主模型只看到一句空输出，根本不知道咋修</td>
+                  <td>按优先级拼接 <code>errorMessage</code>、<code>terminationSignal</code>、<code>stderr</code> 与最后助手文本，Chain 模式遇首错即停并指明第几步失败</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <details class="bonus-drawer">
+            <summary>
+              <span class="bonus-summary-left">
+                <span class="bonus-tag">进阶彩蛋</span>
+                <span>为什么把子代理的系统提示词先写成 <code>0o600</code> 临时文件，而不直接拼在命令行参数里？</span>
+              </span>
+              <span class="bonus-chevron">▶</span>
+            </summary>
+            <div class="bonus-body">
+              <p>
+                两个非常实在的操作系统坑：
+              </p>
+              <ul>
+                <li><strong>命令行长度上限（尤其 Windows）</strong>：一份详细的角色系统提示词可能有几千上万字，直接塞进 <code>argv</code> 在 Windows 上很容易撞上 <code>ARG_MAX</code> 限制或引号转义灾难；写成临时文件再传 <code>--append-system-prompt &lt;tmpPath&gt;</code> 彻底免疫。</li>
+                <li><strong>权限与清理</strong>：用 <code>fs.mkdtemp()</code> 建独立临时目录、文件权限设为 <code>0o600</code>（仅当前用户可读），子进程结束后在 <code>finally</code> 里删掉临时目录。</li>
+              </ul>
+            </div>
+          </details>
+        </section>
+
+        <!-- ================================================================
+             Section 5: Three Implementation Paths Compared
+             ================================================================ -->
+        <section class="section" id="sec-three-ways">
+          <h2><span class="section-num">05</span> 扩展 Sub-agent 的三条技术路线，你该选哪条？</h2>
+          <p>
+            基于 Pi 的架构，其实有 3 种造 Sub-agent 的姿势，各有各的最佳战场：
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>实现路线</th>
+                  <th>底层原理</th>
+                  <th>优点</th>
+                  <th>适用场景</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>路线 A · 子进程派发</strong><br>（官方参考扩展）</td>
+                  <td><code>spawn("pi", ["--mode", "json", "-p", "--no-session"])</code></td>
+                  <td>进程级彻底隔离、可直接 <code>--tools / --model</code> 降配、可 <code>SIGTERM/SIGKILL</code> 强杀</td>
+                  <td>最适合个人/团队快速落地扩展，零心智负担</td>
+                </tr>
+                <tr>
+                  <td><strong>路线 B · 同进程 SDK</strong><br>（<code>createAgentSession</code>）</td>
+                  <td>在扩展内存里直接 <code>new</code> 多个 <code>AgentSession</code></td>
+                  <td>零进程启动延迟、共享内存对象与连接池、可精细拦截子会话事件与自定义工具</td>
+                  <td>高频轻量小分身（如每秒调一次小模型分类/路由）</td>
+                </tr>
+                <tr>
+                  <td><strong>路线 C · 持久化子任务</strong><br>（<code>pi-durable</code> Child Tasks）</td>
+                  <td>由持久化状态机与任务图（Task Graph）调度子对话</td>
+                  <td>进程崩溃重启后子代理能<strong>断点续跑</strong>、支持长耗时异步编排与可观测 Trace 链接</td>
+                  <td>服务端/后台长时间自主运行的多智能体系统</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             Section 6: Source Pointers & Summary
+             ================================================================ -->
+        <section class="section" id="sec-sources">
+          <h2><span class="section-num">06</span> Pi 源码指针与本课小结</h2>
+          <p>官方的 Sub-agent 参考实现全部集中在一个文件夹里，直接软链接就能立刻装进你自己的 Pi 里试用：</p>
+
+          <div class="source-list">
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/examples/extensions/subagent/README.md</div>
+              <div class="source-desc">安装命令、安全模型、角色定义格式与 3 套预设工作流模板说明。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/examples/extensions/subagent/index.ts</div>
+              <div class="source-desc">完整扩展实现：Single / Parallel / Chain 编排、4 并发池、JSONL 实时流式解析与优雅终止。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/examples/extensions/subagent/agents.ts</div>
+              <div class="source-desc">用户级与项目级 <code>agents/*.md</code> 角色发现与 YAML frontmatter 容错解析。</div>
+            </div>
+            <div class="source-item">
+              <div class="source-path">packages/coding-agent/examples/extensions/subagent/agents/*.md</div>
+              <div class="source-desc">现成的 4 个经典角色提示词范本：<code>scout</code>、<code>planner</code>、<code>reviewer</code>、<code>worker</code>。</div>
+            </div>
+          </div>
+
+          <div class="callout callout-invariant">
+            <div class="callout-title">本课 4 句大白话总结</div>
+            <ul>
+              <li><strong>Sub-agent 的第一意义是隔离上下文</strong>：把几十轮脏探索关在一次性子窗口里，只把浓缩结论交回主对话。</li>
+              <li><strong>Pi 靠组合复用长出它</strong>：不需要改内核，把“扩展自定义工具 + <code>pi --mode json -p --no-session</code> + <code>onUpdate</code> 流式更新”拼一起就是一套完整 Sub-agent。</li>
+              <li><strong>三种编排通吃绝大多数场景</strong>：单派（Single）、限流并发扇出（Parallel，限 4 并发）、<code>{previous}</code> 接力流水线（Chain）。</li>
+              <li><strong>生产落地必补 5 道防线</strong>：并发上限、独立 50KB 预算、<code>SIGTERM→5s→SIGKILL</code> 防孤儿烧钱、项目角色默认不加载、以及完整失败诊断回传。</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- Lesson Footer Pager -->
+        <div class="lesson-pager">
+          <a class="pager-card" href="08-evolution-map.html">
+            <span class="pager-label">← 上一课</span>
+            <span class="pager-title">第 08 课：仓库演进地图与 12 包全景</span>
+          </a>
+          <a class="pager-card pager-next" href="10-sandbox.html">
+            <span class="pager-label">下一课 →</span>
+            <span class="pager-title">第 10 课：沙箱与隔离架构实战</span>
+          </a>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script defer src="../assets/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      /* ====================================================================
+         Diagram 1: Subagent Architecture Inspector
+         ==================================================================== */
+      window.PiLearn.createDiagramInspector({
+        containerId: "sub-arch",
+        initialId: "sub-tool",
+        dimUnselected: false,
+        items: {
+          "sub-parent": {
+            badge: "父进程 · 洁净主窗口",
+            badgeClass: "badge-coding",
+            title: "主 AgentSession（只收结果，不沾脏上下文）",
+            body: "主会话把 subagent 当成和 read/bash 一样的普通工具调用。子代理在内部翻了 30 个文件、跑了 8 轮工具，那些庞杂的中间记录完全不会污染主会话的上下文窗口和 Prompt Cache！",
+            meta: [
+              { label: "用量账单", value: "子代理耗时/Token 展示在工具详情里，不混进父会话上下文估算" },
+              { label: "优势", value: "主会话永远保持轻盈、专注做高层决策" }
+            ]
+          },
+          "sub-tool": {
+            badge: "扩展核心 · 编排器",
+            badgeClass: "badge-agent",
+            title: "subagent 扩展工具 (index.ts)",
+            body: "负责解析 Single / Parallel / Chain 三种模式、把角色正文写入 0o600 临时文件、用并发池（最多 4 并发）拉起子 Pi 进程、逐行解析 stdout JSONL 并通过 onUpdate() 实时刷新主终端折叠卡。",
+            meta: [
+              { label: "取消传播", value: "监听父 AbortSignal → SIGTERM → 等 5 秒 → SIGKILL" },
+              { label: "源码指针", value: "packages/coding-agent/examples/extensions/subagent/index.ts" }
+            ]
+          },
+          "sub-defs": {
+            badge: "声明式角色 · 安全边界",
+            badgeClass: "badge-neutral",
+            title: "Markdown 角色清单 (agents/*.md)",
+            body: "每个 .md 文件就是一个可复用的专职角色（name / description / tools / model + 正文提示词）。默认只从用户目录 ~/.pi/agent/agents 加载；项目目录 .pi/agents 需显式授权并受信任确认保护。",
+            meta: [
+              { label: "模型继承", value: "省略 model 时自动继承父会话当前模型与 thinkingLevel" },
+              { label: "源码指针", value: "packages/coding-agent/examples/extensions/subagent/agents.ts" }
+            ]
+          },
+          "sub-scout": {
+            badge: "角色范本 ① · 侦察",
+            badgeClass: "badge-ai",
+            title: "scout（低成本快速侦察兵）",
+            body: "专门配快速低价模型 + 读/搜工具，负责把大型代码库摸清楚后交回一份精炼的“关键文件路径 + 结构摘要”，替后面的强模型省下大量昂贵 Token。",
+            meta: [
+              { label: "典型工具集", value: "read, grep, find, ls, bash" },
+              { label: "源码指针", value: "examples/extensions/subagent/agents/scout.md" }
+            ]
+          },
+          "sub-planner": {
+            badge: "角色范本 ② · 只读规划",
+            badgeClass: "badge-agent",
+            title: "planner（物理只读规划师）",
+            body: "通过 --tools read,grep,find,ls 直接从工具菜单里拿掉 write / edit / bash——哪怕模型手痒想提前改代码也压根没有工具可调，天然实现最干净的 Plan 阶段隔离。",
+            meta: [
+              { label: "权限原则", value: "最小权限（Least Privilege）：不给写工具就不可能误写" },
+              { label: "源码指针", value: "examples/extensions/subagent/agents/planner.md" }
+            ]
+          },
+          "sub-worker": {
+            badge: "角色范本 ③ · 落地与审查",
+            badgeClass: "badge-tui",
+            title: "worker（执行）与 reviewer（独立审稿）",
+            body: "worker 拿完整工具按计划落地代码；随后再派一个拥有全新空白上下文的 reviewer 去挑刺——因为 reviewer 没带着写代码时的思维惯性，更容易抓出边界 Bug！",
+            meta: [
+              { label: "经典组合", value: "/implement-and-review：worker → reviewer → worker" },
+              { label: "源码指针", value: "examples/extensions/subagent/agents/{worker,reviewer}.md" }
+            ]
+          }
+        }
+      });
+
+      /* ====================================================================
+         LAB 1: Single / Parallel / Chain Interactive Lab
+         ==================================================================== */
+      var smCases = [
+        {
+          label: "① Single（单点委派）",
+          modeBadge: "单任务隔离",
+          outBadge: "1 个子进程",
+          explain: "把一项脏活单独甩给一个角色（比如让 <code>scout</code> 摸清认证代码），子进程在独立窗口里跑完后只交回最终总结文本（封顶 50KB / 2000 行）。",
+          input:
+            '{\n' +
+            '  "agent": "scout",\n' +
+            '  "task": "找出项目里所有处理 JWT 鉴权的文件和入口函数"\n' +
+            '}',
+          flow:
+            '1. 查找 ~/.pi/agent/agents/scout.md\n' +
+            '2. spawn: pi --mode json -p --no-session --model haiku\n' +
+            '             --tools read,grep,find,ls,bash\n' +
+            '             --append-system-prompt /tmp/.../prompt-scout.md\n' +
+            '             "Task: 找出项目里所有处理 JWT 鉴权的文件..."\n' +
+            '3. 实时流式推送 onUpdate → 终端显示 ⏳ scout (3 turns, $0.004)\n' +
+            '4. 退出码 0 → 返回浓缩摘要给主 Agent ✓'
+        },
+        {
+          label: "② Parallel（限流并发扇出）",
+          modeBadge: "最多 8 任务 · 4 并发",
+          outBadge: "每任务独立 50KB 预算",
+          explain: "同时派多个互不依赖的调研或修改任务。扩展内部用 <code>mapWithConcurrencyLimit(tasks, 4, ...)</code> 保证<strong>最多同时跑 4 个子进程</strong>，全部实时流式汇报状态（pending / running / completed / failed），且每个子任务独享 50KB 返回上限！",
+          input:
+            '{\n' +
+            '  "tasks": [\n' +
+            '    { "agent": "scout", "task": "梳理 packages/ai 的模型目录逻辑" },\n' +
+            '    { "agent": "scout", "task": "梳理 packages/agent 的队列排空逻辑" },\n' +
+            '    { "agent": "scout", "task": "梳理 packages/tui 的行级 Diff 逻辑" }\n' +
+            '  ]\n' +
+            '}',
+          flow:
+            'Worker Pool (concurrency = 4):\n' +
+            '  ├─ [⏳ running]  #1 scout (models)   → 2 turns → ✓ done (1.8KB)\n' +
+            '  ├─ [⏳ running]  #2 scout (queues)   → 3 turns → ✓ done (2.1KB)\n' +
+            '  └─ [⏳ running]  #3 scout (tui diff) → 2 turns → ✓ done (1.5KB)\n\n' +
+            '全部完成后汇总成三段结构化报告交回主 Agent（耗时≈最慢的 1 个）✓'
+        },
+        {
+          label: "③ Chain（{previous} 接力流水线）",
+          modeBadge: "顺序接力 · 遇错即停",
+          outBadge: "自动替换 {previous}",
+          explain: "把复杂开发拆成多段隔离流水线（官方自带 <code>/implement</code> 就是 <code>scout → planner → worker</code>）：第 N 步的最终输出会自动填进第 N+1 步的 <code>{previous}</code> 占位符！<strong>只要中间某一步失败，立刻停下并精确报告第几步出错。</strong>",
+          input:
+            '{\n' +
+            '  "chain": [\n' +
+            '    { "agent": "scout",   "task": "定位登录接口与测试文件" },\n' +
+            '    { "agent": "planner", "task": "基于以下侦察结果给出方案:\\n{previous}" },\n' +
+            '    { "agent": "worker",  "task": "严格按以下计划实现并跑测试:\\n{previous}" }\n' +
+            '  ]\n' +
+            '}',
+          flow:
+            'Step 1 [scout]   → 产出侦察摘要 (out1)\n' +
+            '   │  自动把 out1 填进 Step 2 的 {previous}\n' +
+            '   ▼\n' +
+            'Step 2 [planner] → 只读产出详细修改计划 (out2)\n' +
+            '   │  自动把 out2 填进 Step 3 的 {previous}\n' +
+            '   ▼\n' +
+            'Step 3 [worker]  → 拿完整工具落地代码 + 跑通测试 → 返回最终成果 ✓'
+        }
+      ];
+
+      (function initSmLab() {
+        var root = document.getElementById("sub-modes-lab");
+        if (!root) return;
+        var tabsEl = root.querySelector("[data-sm-tabs]");
+        var explainEl = root.querySelector("[data-sm-explain]");
+        var modeBadge = root.querySelector("[data-sm-mode-badge]");
+        var outBadge = root.querySelector("[data-sm-out-badge]");
+        var inputEl = root.querySelector("[data-sm-input]");
+        var flowEl = root.querySelector("[data-sm-flow]");
+
+        smCases.forEach(function (c, i) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.className = "lab-tab";
+          b.textContent = c.label;
+          b.addEventListener("click", function () { render(i); });
+          tabsEl.appendChild(b);
+        });
+
+        function render(idx) {
+          var c = smCases[idx];
+          tabsEl.querySelectorAll(".lab-tab").forEach(function (b, i) {
+            b.classList.toggle("is-active", i === idx);
+          });
+          explainEl.innerHTML = c.explain;
+          modeBadge.textContent = c.modeBadge;
+          outBadge.textContent = c.outBadge;
+          inputEl.textContent = c.input;
+          flowEl.textContent = c.flow;
+        }
+        render(0);
+      })();
+    });
+  </script>
+</body>
+</html>

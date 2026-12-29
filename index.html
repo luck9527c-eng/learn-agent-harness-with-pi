@@ -97,6 +97,24 @@
           </li>
         </ul>
 
+        <div class="nav-group-label">进阶扩展实战篇</div>
+        <ul class="nav-list">
+          <li class="nav-item">
+            <a href="lessons/09-subagent.html">
+              <span class="nav-dot dot-agent"></span>
+              <span class="nav-num">09</span>
+              <span class="nav-title">Sub-agent 多智能体编排</span>
+            </a>
+          </li>
+          <li class="nav-item">
+            <a href="lessons/10-sandbox.html">
+              <span class="nav-dot dot-evo"></span>
+              <span class="nav-num">10</span>
+              <span class="nav-title">沙箱与隔离架构实战</span>
+            </a>
+          </li>
+        </ul>
+
         <div class="page-toc">
           <div class="nav-group-label">本页大纲</div>
           <ul class="page-toc-list">
@@ -109,7 +127,7 @@
 
       <div class="sidebar-footer">
         <span>离线静态版 · 零外部依赖</span>
-        <span>8 / 8 课已上线</span>
+        <span>10 / 10 课已上线</span>
       </div>
     </aside>
 
@@ -257,8 +275,8 @@
 
         <!-- Section 2: Curriculum Cards -->
         <section class="section" id="curriculum">
-          <h2><span class="section-num">02</span> 全套 8 课目录</h2>
-          <p>全套 <strong>8 课已全部上线</strong>，建议按 01 → 08 顺序逐层学习，也可直接按架构层跳转查阅。</p>
+          <h2><span class="section-num">02</span> 全套 10 课目录</h2>
+          <p>全套 <strong>10 课已全部上线</strong>（01–07 经典四层主线 + 08 演进全景 + 09–10 进阶扩展实战），建议按顺序逐层学习，也可直接按架构层跳转查阅。</p>
 
           <div class="lesson-grid">
             <!-- Lesson 1 -->
@@ -363,12 +381,40 @@
             <a class="lesson-card" href="lessons/08-evolution-map.html">
               <div class="lesson-card-top">
                 <span class="lesson-card-num">LESSON 08</span>
-                <span class="badge badge-evo">仓库演进地图 · 收官</span>
+                <span class="badge badge-evo">仓库演进地图</span>
               </div>
               <h3>从经典单进程 Harness 到现代 Pi 12 包全景</h3>
               <p>鸟瞰仓库里其余 8 个包（<code>codemode / durable / env / chord / mcp / schema / telemetry / evals</code>）各自突破经典架构的哪一堵墙，并沉淀 8 条 Harness 设计决策清单。</p>
               <div class="lesson-card-foot">
                 <span>12 包交互全景图 · 演进对照 · 8 项决策清单</span>
+                <span class="status-ready">立即开始 →</span>
+              </div>
+            </a>
+
+            <!-- Lesson 9 -->
+            <a class="lesson-card" href="lessons/09-subagent.html">
+              <div class="lesson-card-top">
+                <span class="lesson-card-num">LESSON 09</span>
+                <span class="badge badge-agent">进阶扩展 · Sub-agent</span>
+              </div>
+              <h3>Sub-agent 架构与多智能体编排实战</h3>
+              <p>拆解 Pi 官方 <code>subagent</code> 参考扩展：如何不改内核直接用 <code>--mode json</code> 子进程实现上下文隔离、Single / Parallel / Chain 编排与 5 道生产防线。</p>
+              <div class="lesson-card-foot">
+                <span>父子隔离架构图 · 三模式编排实验台</span>
+                <span class="status-ready">立即开始 →</span>
+              </div>
+            </a>
+
+            <!-- Lesson 10 -->
+            <a class="lesson-card" href="lessons/10-sandbox.html">
+              <div class="lesson-card-top">
+                <span class="lesson-card-num">LESSON 10</span>
+                <span class="badge badge-evo">进阶扩展 · 沙箱隔离</span>
+              </div>
+              <h3>沙箱与隔离架构实战：Gondolin、Docker 与代理换密钥</h3>
+              <p>从四大攻击面对比 Gondolin micro-VM、Plain Docker、Docker Sandboxes 与 OpenShell / SSH，给出 4 个钩子自建沙箱扩展蓝图与纵深防御三件套。</p>
+              <div class="lesson-card-foot">
+                <span>4 种隔离拓扑切换图 · 4 钩子扩展蓝图</span>
                 <span class="status-ready">立即开始 →</span>
               </div>
             </a>

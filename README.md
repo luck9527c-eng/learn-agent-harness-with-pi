@@ -33,6 +33,8 @@ git clone https://github.com/luck9527c-eng/learn-agent-harness-with-pi.git
 | **06** | `pi-coding-agent` | [扩展钩子、Skills 渐进披露与诚实安全边界](lessons/06-extensions-skills.html) | 生命周期瀑布检视 · 多扩展组合实验 · Skills 披露推演 · Project Trust 决策树 | ✅ 已上线 |
 | **07** | `pi-tui` & Modes | [Headless Session、RPC 协议与差分终端渲染](lessons/07-modes-tui.html) | 5 形态适配图 · RPC 双向弹窗推演 · 行级 Diff 模拟 | ✅ 已上线 |
 | **08** | 演进地图 | [从经典单进程 Harness 到现代 Pi 12 包全景](lessons/08-evolution-map.html) | 12 包交互全景图 · 演进对照实验 · 8 项架构决策清单 | ✅ 已上线 |
+| **09** | 进阶扩展 | [Sub-agent 架构与多智能体编排实战](lessons/09-subagent.html) | 父子进程隔离架构图 · Single / Parallel / Chain 编排实验 · 5 道工程防线 | ✅ 已上线 |
+| **10** | 进阶扩展 | [沙箱与隔离架构实战：Gondolin、Docker 与代理换密钥](lessons/10-sandbox.html) | 4 种隔离拓扑切换图 · 4 钩子沙箱扩展蓝图 · 纵深防御三件套 | ✅ 已上线 |
 
 ## 目录结构
 
@@ -51,7 +53,9 @@ git clone https://github.com/luck9527c-eng/learn-agent-harness-with-pi.git
     ├── 05-session-context.html       # 第 05 课：树状会话与上下文工程
     ├── 06-extensions-skills.html     # 第 06 课：扩展、Skills 与信任边界
     ├── 07-modes-tui.html             # 第 07 课：多运行形态与 pi-tui 差分渲染
-    └── 08-evolution-map.html         # 第 08 课：仓库演进地图与 12 包全景
+    ├── 08-evolution-map.html         # 第 08 课：仓库演进地图与 12 包全景
+    ├── 09-subagent.html              # 第 09 课：Sub-agent 架构与多智能体编排
+    └── 10-sandbox.html               # 第 10 课：沙箱与隔离架构实战
 ```
 
 ## 参考项目
